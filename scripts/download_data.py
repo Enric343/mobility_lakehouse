@@ -1,95 +1,123 @@
-"""Download the mobility window and the reference inputs into data/raw."""
+"""Step 1 · Download the MITMA, INE and BOE source files into data/raw.
 
-import argparse
+    python scripts/download_data.py [start] [end] [--allow-missing-days]
+
+Files already on disk are skipped, so the step can be repeated.
+"""
+
+import csv
 import shutil
 import urllib.error
 import urllib.request
-from datetime import date
-from pathlib import Path
-from tempfile import NamedTemporaryFile
+from html.parser import HTMLParser
 from urllib.parse import quote
 
-from lakehouse.sources import (
-    BOE_HOLIDAYS, DAILY_DATASETS, INE_ADRH, INE_DIRCE, INE_PROVINCES, INE_PROVINCES_URL,
-    RAW, SAMPLE_END, SAMPLE_START, SHAPE_EXTENSIONS, ZONE_MAPPING, ZONE_NAMES,
-    daily_mitma_path, days_inclusive, write_ine_provinces, zone_geometry_path, zone_names_path,
-)
+from common import (BOE_HOLIDAYS, DATASETS, INE_ADRH, INE_DIRCE, INE_PROVINCES, LEVELS, RAW, SHAPE_EXTENSIONS,
+                    ZONE_MAPPING, days, mobility_file, window_arguments, zone_names_file, zone_shape_file)
+
 
 MITMA = "https://movilidad-opendata.mitma.es/"
 INE = "https://www.ine.es/jaxiT3/files/t/es/csv_bdsc/"
+BOE = "https://www.boe.es/diario_boe/xml.php?id=BOE-A-2022-16755"
+INE_PROVINCES_PAGE = "https://www.ine.es/daco/daco42/codmun/cod_ccaa_provincia.htm"
 
 
-def get(path, url=None, *, province_table=False, allow_missing=False):
-    dest = RAW / ("mitma/" + path if url is None else path)
-    if dest.exists():
+def download(path, url=None, allow_missing=False):
+    """Download one file to data/raw/<path>. MITMA files take their URL from the path."""
+    target = RAW / path
+    if target.exists():
         return
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    temporary = None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    url = url or MITMA + quote(path.removeprefix("mitma/"))
     try:
-        with urllib.request.urlopen(url or MITMA + quote(path), timeout=120) as response:
-            with NamedTemporaryFile(dir=dest.parent, delete=False) as staged:
-                temporary = Path(staged.name)
-                if province_table:
-                    html = response.read().decode(response.headers.get_content_charset() or "iso-8859-15")
-                else:
-                    content_length = response.length
-                    shutil.copyfileobj(response, staged)
-                    if content_length is not None and staged.tell() != content_length:
-                        raise OSError(f"Incomplete download for {dest}")
-        if province_table:
-            with temporary.open("w", encoding="utf-8", newline="") as output:
-                write_ine_provinces(html, output)
-        temporary.replace(dest)
-        print("ok", dest.relative_to(RAW))
+        response = urllib.request.urlopen(url, timeout=120)
     except urllib.error.HTTPError as error:
-        if not allow_missing or error.code not in (404, 410):
-            raise OSError(f"HTTP {error.code} downloading {dest.relative_to(RAW)}") from error
-        print("MISSING", dest.relative_to(RAW), error.code)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
+        # MITMA did not publish some days of 2023 (e.g. 26 October).
+        if allow_missing and error.code in (404, 410):
+            print("MISSING", path, error.code)
+            return
+        raise SystemExit(f"HTTP {error.code} downloading {path}")
+    # Write to a .part file and rename it only when complete, so an interrupted
+    # download is not mistaken for a finished one next time.
+    partial = target.with_name(target.name + ".part")
+    with response, partial.open("wb") as output:
+        shutil.copyfileobj(response, output)
+        if response.length is not None and output.tell() != response.length:
+            raise SystemExit(f"Incomplete download for {path}")
+    partial.replace(target)
+    print("ok", path)
 
 
-def download_inputs(start, end, *, allow_missing_days):
-    # Zoning, INE <-> MITMA relation and documentation
-    get(ZONE_MAPPING)
-    get("LEEME_Especificaciones_indicadores_OpenDataMovilidad.xlsx", allow_missing=True)
-    for level in ZONE_NAMES:
-        get(zone_names_path(level))
-        for ext in SHAPE_EXTENSIONS:
-            get(zone_geometry_path(level, ext))
-            get(zone_geometry_path(level, ext, centroid=True))
+class ProvinceTable(HTMLParser):
+    """Collect the rows (CODAUTO, community, CPRO, province) of the INE HTML table."""
 
-    # 2023 public holidays (BOE)
-    get(BOE_HOLIDAYS, "https://www.boe.es/diario_boe/xml.php?id=BOE-A-2022-16755")
+    def __init__(self):
+        super().__init__()
+        self.rows, self.row, self.cell = [], None, None
 
-    # INE tables retain all published years.
-    for table, path in INE_ADRH.items():
-        get(path, f"{INE}{table}.csv")
-    get(INE_DIRCE, f"{INE}4721.csv")
-    get(INE_PROVINCES, INE_PROVINCES_URL, province_table=True)
+    def handle_starttag(self, tag, attrs):
+        if tag == "tr":
+            self.row = []
+        elif tag in ("td", "th") and self.row is not None:
+            self.cell = []
 
-    # Daily trips and overnight stays at all three levels
-    for day in days_inclusive(start, end):
-        for level in ZONE_NAMES:
-            for dataset in DAILY_DATASETS:
-                get(daily_mitma_path(day, level, dataset), allow_missing=allow_missing_days)
+    def handle_data(self, data):
+        if self.cell is not None:
+            self.cell.append(data)
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th") and self.cell is not None:
+            self.row.append(" ".join("".join(self.cell).split()))
+            self.cell = None
+        elif tag == "tr" and self.row is not None:
+            if len(self.row) == 4 and self.row[0].isdigit() and self.row[2].isdigit():
+                self.rows.append(self.row)
+            self.row = None
+
+
+def download_provinces():
+    """The province → community list is only an HTML page, so it is saved as a CSV."""
+    target = RAW / INE_PROVINCES
+    if target.exists():
+        return
+    with urllib.request.urlopen(INE_PROVINCES_PAGE, timeout=120) as response:
+        html = response.read().decode(response.headers.get_content_charset() or "iso-8859-15")
+    table = ProvinceTable()
+    table.feed(html)
+    rows = table.rows
+    if len(rows) != 52 or len({row[0] for row in rows}) != 19:
+        raise SystemExit("The INE page did not contain 52 provinces in 19 communities and cities")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("w", encoding="utf-8", newline="") as output:
+        writer = csv.writer(output, delimiter=";", lineterminator="\n")
+        writer.writerow(("CODAUTO", "Comunidad Autónoma", "CPRO", "Provincia"))
+        writer.writerows(rows)
+    print("ok", INE_PROVINCES)
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("start", nargs="?", type=date.fromisoformat)
-    parser.add_argument("end", nargs="?", type=date.fromisoformat, help="Inclusive end date")
-    parser.add_argument("--allow-missing-days", action="store_true", help="Continue when a daily file returns HTTP 404 or 410")
-    args = parser.parse_args()
-    start = args.start or SAMPLE_START
-    end = args.end or args.start or SAMPLE_END
-    if end < start:
-        parser.error("end must be on or after start")
-    try:
-        download_inputs(start, end, allow_missing_days=args.allow_missing_days)
-    except (OSError, ValueError) as error:
-        parser.exit(1, f"Download failed: {error}\n")
+    args = window_arguments(__doc__, ("--allow-missing-days", "Continue when a daily file returns HTTP 404 or 410"))
+
+    # MITMA zoning: INE <-> MITMA relation, names, polygons and centroids at the three levels.
+    download(ZONE_MAPPING)
+    download("mitma/LEEME_Especificaciones_indicadores_OpenDataMovilidad.xlsx", allow_missing=True)  # column dictionary
+    for level in LEVELS:
+        download(zone_names_file(level))
+        for extension in SHAPE_EXTENSIONS:
+            download(zone_shape_file(level, extension))
+            download(zone_shape_file(level, extension, centroid=True))
+
+    # 2023 holidays (BOE) and INE tables (all published years).
+    download(BOE_HOLIDAYS, BOE)
+    for table, path in INE_ADRH.items():
+        download(path, f"{INE}{table}.csv")
+    download(INE_DIRCE, f"{INE}4721.csv")
+    download_provinces()
+
+    # Daily trips and overnight stays, district files only.
+    for day in days(args.start, args.end):
+        for dataset in DATASETS:
+            download(mobility_file(dataset, day), allow_missing=args.allow_missing_days)
 
 
 if __name__ == "__main__":

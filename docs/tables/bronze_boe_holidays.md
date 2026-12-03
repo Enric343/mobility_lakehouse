@@ -6,9 +6,9 @@ The BOE 2023 holiday grid converted to rows.
 |---|---|
 | Grain and key | One row per year, month, named holiday and BOE region, including unmarked cells. |
 | Inputs | BOE XML file `2023_BOE-A-2022-16755.xml`. |
-| Transformation | • Unpivot the XML grid to one row per holiday × region.<br>• Add `year` from the file name; keep the month, label, region and mark.<br>[Reference loader](../../scripts/lakehouse/reference.py) |
+| Transformation | • Unpivot the XML grid to one row per holiday × region.<br>• Add `year` from the file name; keep the month, label, region and mark.<br>[Reference loader](../../scripts/load_bronze.py) |
 | Storage | Unpartitioned Parquet in DuckLake. |
-| Validation | Checks that the input covers 19 regions and has unique holiday-region cells and valid marks. [Bronze reference checks](../../sql/validation/reference_bronze.sql) |
+| Validation | Checks that the input covers 19 regions and has unique holiday-region cells and valid marks. [Bronze reference checks](../../scripts/load_bronze.py) |
 | Used by | [`silver_holidays`](silver_holidays.md) |
 
 ## Columns
@@ -34,4 +34,4 @@ WHERE year = '2023' AND marca <> ''
 LIMIT 10;
 ```
 
-[Table catalog](README.md) · [Bronze DDL](../../sql/schema/bronze.sql)
+[Table catalog](README.md) · [Bronze DDL](../../scripts/create_tables.py)

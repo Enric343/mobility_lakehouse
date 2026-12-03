@@ -6,10 +6,10 @@ Published INE business counts by territorial unit and activity.
 |---|---|
 | Grain and key | One observation per territorial unit, activity group and year. |
 | Inputs | INE DIRCE table `4721`. |
-| Transformation | Retains national, provincial and municipal rows and the original number text. [INE ingestion](../../sql/ingestion/ine.sql) |
+| Transformation | Retains national, provincial and municipal rows and the original number text. [INE ingestion](../../scripts/load_bronze.py) |
 | Storage | Unpartitioned Parquet in DuckLake. |
-| Validation | Checks the 2023 national total and later validates selected municipal activity counts. [Bronze reference checks](../../sql/validation/reference_bronze.sql) |
-| Used by | [`silver_zone_metrics`](silver_zone_metrics.md) |
+| Validation | Checks the 2023 national total and later validates selected municipal activity counts. [Bronze reference checks](../../scripts/load_bronze.py) |
+| Used by | [`silver_dim_municipality`](silver_dim_municipality.md) (business columns) |
 
 ## Columns
 
@@ -36,4 +36,4 @@ WHERE Periodo = '2023' AND Municipios IS NOT NULL
 LIMIT 10;
 ```
 
-[Table catalog](README.md) · [Bronze DDL](../../sql/schema/bronze.sql)
+[Table catalog](README.md) · [Bronze DDL](../../scripts/create_tables.py)

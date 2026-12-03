@@ -6,9 +6,9 @@ The official province list with community codes.
 |---|---|
 | Grain and key | One row per province code `CPRO`. |
 | Inputs | INE province and community HTML table, downloaded as a semicolon-separated CSV. |
-| Transformation | Preserves province and community codes as text, including leading zeros. [INE ingestion](../../sql/ingestion/ine.sql) |
+| Transformation | Preserves province and community codes as text, including leading zeros. [INE ingestion](../../scripts/load_bronze.py) |
 | Storage | Unpartitioned Parquet in DuckLake. |
-| Validation | Checks coverage of 52 provinces and 19 autonomous communities and cities. [Bronze reference checks](../../sql/validation/reference_bronze.sql) |
+| Validation | Checks coverage of 52 provinces and 19 autonomous communities and cities. [Bronze reference checks](../../scripts/load_bronze.py) |
 | Used by | [`silver_dim_ccaa`](silver_dim_ccaa.md) and [`silver_dim_province`](silver_dim_province.md) |
 
 ## Columns
@@ -33,4 +33,4 @@ ORDER BY CPRO
 LIMIT 10;
 ```
 
-[Table catalog](README.md) · [Bronze DDL](../../sql/schema/bronze.sql)
+[Table catalog](README.md) · [Bronze DDL](../../scripts/create_tables.py)

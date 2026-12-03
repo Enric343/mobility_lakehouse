@@ -1,18 +1,22 @@
-"""Run sample-week ELT through the two Gold analyses and their maps."""
+"""Airflow DAG: run the seven pipeline steps in order for the sample week, from download to report.
 
-from datetime import datetime, timezone
-from pathlib import Path
+Each task runs one script of scripts/. A task fails if its script fails, for
+example when a quality check does not pass, and the next steps do not run.
+"""
+
 import subprocess
 import sys
+from datetime import datetime, timezone
+from pathlib import Path
 
 from airflow.sdk import dag, task
 
 
-ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 
 
-def run_script(script):
-    subprocess.run([sys.executable, str(ROOT / "scripts" / script)], cwd=ROOT, check=True)
+def run(script):
+    subprocess.run([sys.executable, str(SCRIPTS / script)], cwd=SCRIPTS.parent, check=True)
 
 
 @dag(
@@ -25,22 +29,35 @@ def run_script(script):
 )
 def mobility_sprint3():
     @task
-    def download_inputs():
-        run_script("download_data.py")
+    def download_data():
+        run("download_data.py")
 
     @task
-    def load_bronze_and_silver():
-        run_script("run_sprint2.py")
+    def create_tables():
+        run("create_tables.py")
 
     @task
-    def build_validated_gold():
-        run_script("build_gold.py")
+    def load_bronze():
+        run("load_bronze.py")
 
     @task
-    def publish_report():
-        run_script("render_sprint3.py")
+    def bronze_to_silver():
+        run("bronze_to_silver.py")
 
-    download_inputs() >> load_bronze_and_silver() >> build_validated_gold() >> publish_report()
+    @task
+    def silver_to_gold():
+        run("silver_to_gold.py")
+
+    @task
+    def gravity_model():
+        run("gravity_model.py")
+
+    @task
+    def render_report():
+        run("render_report.py")
+
+    (download_data() >> create_tables() >> load_bronze() >> bronze_to_silver()
+     >> silver_to_gold() >> gravity_model() >> render_report())
 
 
 dag = mobility_sprint3()

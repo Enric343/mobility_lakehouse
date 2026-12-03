@@ -6,10 +6,10 @@ Names attached to MITMA zone identifiers.
 |---|---|
 | Grain and key | One name per (`zone_level`, `ID`). |
 | Inputs | MITMA `nombres_*.csv` for districts, municipalities and GAU. |
-| Transformation | • Keep `ID` and `name`; drop the source index column.<br>• Add `zone_level` and the lineage columns.<br>[Reference ingestion](../../sql/ingestion/mitma_reference.sql) |
+| Transformation | • Keep `ID` and `name`; drop the source index column.<br>• Add `zone_level` and the lineage columns.<br>[Reference ingestion](../../scripts/load_bronze.py) |
 | Storage | Unpartitioned Parquet in DuckLake. |
-| Validation | Checks unique IDs, non-empty names and corresponding polygons and centroids. [Bronze reference checks](../../sql/validation/reference_bronze.sql) |
-| Used by | [`silver_dim_zone`](silver_dim_zone.md) |
+| Validation | Checks unique IDs, non-empty names and corresponding polygons and centroids. [Bronze reference checks](../../scripts/load_bronze.py) |
+| Used by | [`silver_dim_zone`](silver_dim_zone.md), [`silver_dim_municipality`](silver_dim_municipality.md) and [`silver_dim_gau`](silver_dim_gau.md), one per level |
 
 ## Columns
 
@@ -32,4 +32,4 @@ WHERE zone_level = 'municipios'
 LIMIT 10;
 ```
 
-[Table catalog](README.md) · [Bronze DDL](../../sql/schema/bronze.sql)
+[Table catalog](README.md) · [Bronze DDL](../../scripts/create_tables.py)

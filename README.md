@@ -14,7 +14,7 @@ This README is the index. Follow the goal that matches what you need.
 | If you want to… | Start here |
 |---|---|
 | Understand the architecture, the schema and the design decisions | [Lakehouse map](docs/lakehouse.md) |
-| Understand how the code is organized (scripts and SQL) | [Code map](docs/code-map.md) |
+| Understand how the code is organized (one script per step) | [Code map](docs/code-map.md) |
 | See how raw data becomes Silver and what is cleaned | [Bronze to Silver](docs/bronze-to-silver.md) |
 | Look up one table: columns, source, grain, query | [Table catalog](docs/tables/README.md) |
 | Know where each dataset comes from | [Source inventory](docs/data_sources.md) |
@@ -28,14 +28,13 @@ Secondary references: [Diagrams](docs/diagrams/README.md) ·
 
 | Path | Contents |
 |---|---|
-| `scripts/lakehouse/` | Ingestion, transformation, validation and Gold build steps |
-| `sql/` | Table definitions, transformations and checks, by layer |
-| `dags/` | Sprint 3 Airflow DAG |
-| `scripts/reporting/` | Gold plotting and the HTML report |
+| `scripts/` | One Python script per pipeline step, with its SQL and checks inside, and `common.py` |
+| `dags/` | Sprint 3 Airflow DAG, which runs the steps in order |
+| `notebooks/` | Exploration, and `01`–`08`: a simplified notebook version of Sprints 1–2 ([Runbook](docs/runbook.md#notebooks)) |
 | `docs/` | All documentation (this index points into it) |
 | `data/` | Local DuckLake catalog, Parquet warehouse and reports (git-ignored) |
 
-The generated report is at `data/reports/sprint3/index.html` after the sample run.
+The generated report is at `data/reports/2023-03-06_2023-03-12/index.html` after the sample run.
 
-For what each script module and `sql/` folder does, and how a run flows through
-the code, see the [Code map](docs/code-map.md).
+For what each step does, and how a run flows through the code, see the
+[Code map](docs/code-map.md).

@@ -2,15 +2,15 @@ digraph facts {
   graph [rankdir=TB, bgcolor="white", pad=0.25, nodesep=0.54, ranksep=0.42, fontname="Arial"];
   node [shape=box, style="rounded,filled", color="#8ca5b5", fillcolor="#eef4f7", fontname="Arial", fontcolor="#173346", fontsize=13, margin="0.17,0.10"];
   edge [color="#536e80", fontcolor="#405b6e", fontname="Arial", fontsize=10, arrowsize=0.7];
-  trips [label="bronze_mitma_od_daily\nDate, hour, OD, activities and traveller profile", fillcolor="#faecd9"];
-  nights [label="bronze_mitma_overnight_daily\nDate, residence district and overnight zone", fillcolor="#faecd9"];
+  trips [label="bronze_mitma_od_daily (district files)\nDate, hour, OD, activities and traveller profile", fillcolor="#faecd9"];
+  nights [label="bronze_mitma_overnight_daily (district files)\nDate, residence district and overnight district", fillcolor="#faecd9"];
   silver_trips [label="silver_fact_trips\nTimestamp, OD and activity pair\nSum published trips across traveller profiles", fillcolor="#ddecf7"];
   silver_nights [label="silver_fact_overnight\nTyped date and people\nKeep the source grain", fillcolor="#ddecf7"];
-  checks [label="Before commit\nValidate zone references and reconcile measure totals\nCommit both layers and record the input in mobility_loads", fillcolor="#e7f4ed"];
+  checks [label="Before the Silver commit\nKeep the Bronze total of the day, validate zone and activity references\nCommit Silver and record the day in mobility_loads (layer silver)", fillcolor="#e7f4ed"];
   {rank=same; trips; nights;}
   {rank=same; silver_trips; silver_nights;}
-  trips -> silver_trips [label="fact_trips.sql"];
-  nights -> silver_nights [label="fact_overnight.sql"];
-  silver_trips -> checks [label="Origin and destination use\nthe file zoning level"];
-  silver_nights -> checks [label="Residence uses distritos\nOvernight uses the file level"];
+  trips -> silver_trips [label="bronze_to_silver.py\ntrips_query"];
+  nights -> silver_nights [label="bronze_to_silver.py\novernight_query"];
+  silver_trips -> checks [label="Origin and destination are districts,\nactivities are in the trip_activity ENUM"];
+  silver_nights -> checks [label="Residence and overnight zone\nare districts"];
 }

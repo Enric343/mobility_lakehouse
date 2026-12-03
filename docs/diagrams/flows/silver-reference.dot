@@ -8,24 +8,26 @@ digraph reference {
   boe [label="BOE holiday declarations", fillcolor="#faecd9"];
   ine [label="INE census indicators and\nDIRCE establishment counts", fillcolor="#faecd9"];
 
-  geography [label="Assign provinces, features\nand names to zone keys"];
+  geography [label="Attach names and features per level;\nlink each district to its municipality,\nGAU, province and community"];
   calendar [label="Parse dates and resolve\nBOE community names"];
-  metrics [label="Parse INE numbers, map sections\nand aggregate published measures"];
+  metrics [label="Parse INE numbers, map sections\nto districts and aggregate ADRH;\nsum DIRCE per municipality"];
 
   administration [label="silver_dim_ccaa\nsilver_dim_province", fillcolor="#ddecf7"];
-  zones [label="silver_dim_zone", fillcolor="#ddecf7"];
+  zones [label="silver_dim_zone (districts)\nsilver_dim_municipality\nsilver_dim_gau", fillcolor="#ddecf7"];
   holidays [label="silver_holidays", fillcolor="#ddecf7"];
-  measures [label="silver_zone_metrics", fillcolor="#ddecf7"];
+  measures [label="silver_zone_metrics (districts)", fillcolor="#ddecf7"];
 
   {rank=same; provinces; mitma; boe; ine;}
   {rank=same; geography; calendar; metrics;}
   {rank=same; administration; zones; holidays; measures;}
   provinces -> administration [label="Deduplicate communities"];
+  provinces -> geography [label="Community of each province"];
   mitma -> geography;
   geography -> zones;
   boe -> calendar;
   calendar -> holidays;
   ine -> metrics;
-  mitma -> metrics [label="Map sections to zones"];
+  mitma -> metrics [label="Map sections to districts"];
+  metrics -> zones [label="DIRCE counts"];
   metrics -> measures;
 }

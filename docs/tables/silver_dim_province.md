@@ -1,33 +1,33 @@
 # `silver_dim_province`
 
-Province keys, names and parent communities.
+Province keys and names.
 
 | Property | Detail |
 |---|---|
 | Grain and key | One row per `province_code`. |
 | Inputs | [`bronze_ine_provinces`](bronze_ine_provinces.md) |
-| Transformation | Maps INE `CPRO` and `CODAUTO` to Silver province and community keys. [Dimension SQL](../../sql/bronze_to_silver/dimensions.sql) |
+| Transformation | Maps INE `CPRO` and `Provincia` to the Silver province key and name. [Dimension SQL](../../scripts/bronze_to_silver.py) |
 | Storage | Unpartitioned Parquet in DuckLake. |
-| Validation | Checks unique province codes and that all communities exist. [Silver reference checks](../../sql/validation/reference_silver.sql) |
-| Used by | [`silver_dim_zone`](silver_dim_zone.md) and BQ1 calendar joins. |
+| Validation | Checks unique province codes. [Silver reference checks](../../scripts/bronze_to_silver.py) |
+| Used by | [`silver_dim_zone`](silver_dim_zone.md) |
 
 ## Columns
 
-52 provinces. Links each zone to its community, and so to regional holidays.
+52 provinces. The province does not point to its community: each district has both `province_code` and `ccaa_code`.
 
 | Column | Type | Description |
 |---|---|---|
 | `province_code` | VARCHAR | Province code, from INE `CPRO`. PK |
 | `province_name` | VARCHAR | Province name, from INE `Provincia` |
-| `ccaa_code` | VARCHAR | Community it belongs to, from INE `CODAUTO`. FK → `silver_dim_ccaa` |
 
 ## Inspect the data
 
 ```sql
-SELECT province_code, province_name, ccaa_code
-FROM lake.main.silver_dim_province
-ORDER BY province_code
+SELECT p.province_name, count(*) AS districts
+FROM lake.main.silver_dim_zone z JOIN lake.main.silver_dim_province p USING (province_code)
+GROUP BY p.province_name
+ORDER BY districts DESC
 LIMIT 10;
 ```
 
-[Table catalog](README.md) · [Silver column contract](../../sql/schema/silver.sql)
+[Table catalog](README.md) · [Table definitions](../../scripts/create_tables.py)

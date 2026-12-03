@@ -13,7 +13,7 @@ Avoid temporary notes, implementation histories, and redundant information.
 Never remove existing instructions without a justified reason and without asking the user first
 
 DOCUMENTATION:
-Keep the README as an index. Use `docs/lakehouse.md` for data architecture (layers, schema, design decisions), `docs/code-map.md` for code architecture (how `scripts/` and `sql/` are organized and how a run flows), `docs/bronze-to-silver.md` for transformation rules, `docs/tables/` for table cards, and `docs/runbook.md` for execution.
+Keep the README as an index. Use `docs/lakehouse.md` for data architecture (layers, schema, design decisions), `docs/code-map.md` for code architecture (what each step script in `scripts/` does and how a run flows), `docs/bronze-to-silver.md` for transformation rules, `docs/tables/` for table cards, and `docs/runbook.md` for execution.
 Record significant technical decisions in docs/decisions/.
 Each record should explain:
 - Context and problem
@@ -31,15 +31,20 @@ PROGRESS TRACKING:
 - Remove outdated pending tasks when they are completed.
 
 ENGINEERING PRINCIPLES:
-- Prefer reusable Python modules and SQL files for production logic.
+- One Python script per pipeline step in `scripts/` (download, create tables, load Bronze, Bronze to Silver, Silver to Gold, gravity model, report), each readable top to bottom. Write the SQL inside the script with `con.execute("""...""")`, as in the course examples; no `.sql` files and no extra helper modules. `scripts/common.py` is the only shared module (paths, source files, `ENUM` domains, `connect()`, `run_checks()`) (ADR 012).
 - Preserve existing working code and documentation.
 - Prefer simple, maintainable solutions over unnecessary abstractions.
 - Use notebooks primarily for exploration, prototyping and visualization.
-- Use `scripts/run_sprint2.py` for the local DuckLake load. Keep the Bronze and Silver steps in `scripts/lakehouse/` and their table definitions, transformations and checks under `sql/`.
-- Commit a daily mobility partition and its load record in the same DuckLake transaction. Use the load records to skip completed partitions on retries.
-- Keep the Sprint 3 DAG in `dags/`, Gold transformations in `sql/silver_to_gold/`, and plotting in `scripts/reporting/`. Use the original sample week for the DAG and report.
+- Notebooks `01`–`08` are a simplified, standalone version of Sprints 1–2 for teaching and presenting (own catalog in `data/notebook_lake/`, sample week, Gold at municipality level). Keep them short and simple; they do not replace the pipeline in `scripts/`.
+- Bronze and Silver commit in separate transactions: each daily file is committed with its `mobility_loads` row for that layer, and the reference tables with their `reference_load` row. Use the load records to skip completed work on retries. Each Gold step replaces its window in one transaction.
+- The Airflow DAG in `dags/` runs the step scripts in order for the original sample week; every step also takes a longer window of loaded days.
+- Keep the non-SQL model steps small and inside their step: k-means day clustering in `silver_to_gold.py` and the log-linear gravity fit in `gravity_model.py` (ADR 010, ADR 011, ADR 013).
+- Gold and the report cover the three MITMA levels: districts, municipalities and GAU.
 - Require complete daily inputs for Sprint 3. Use `--allow-missing-days` explicitly for incremental ranges with documented gaps.
 - Never silently change table schemas, grains or business definitions.
+- Silver stores mobility and INE data per MITMA district. Load only the district daily files and derive municipality, GAU, province and community results by grouping through `silver_dim_zone` (ADR 005).
+- The Silver and Gold DDL in `scripts/create_tables.py` is the logical model: model finite domains as `ENUM` types (domains in `scripts/common.py`) and declare keys and `NOT NULL` there. The DuckLake tables are created from it (`ENUM` → `VARCHAR`, `NOT NULL` kept); keys and domains are checked before each commit (ADR 008).
+- Gold covers trips within Spain only. Foreign zones and `externo` are filtered out of the `zone_levels` table in `silver_to_gold.py` and of the zones in `gravity_model.py` (ADR 009).
 
 DATA QUALITY:
 For every relevant transformation, consider:

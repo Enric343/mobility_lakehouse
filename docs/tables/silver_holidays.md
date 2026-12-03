@@ -6,9 +6,9 @@ Published public holidays by autonomous community or city.
 |---|---|
 | Grain and key | One row per (`date`, `ccaa_code`). |
 | Inputs | [`bronze_boe_holidays`](bronze_boe_holidays.md) |
-| Transformation | • Keep only cells that carry a holiday mark.<br>• Build a `DATE` from the day, month and year.<br>• Map the BOE region label to its INE community code.<br>[Holiday transformation](../../sql/bronze_to_silver/holidays.sql) |
+| Transformation | • Keep only cells that carry a holiday mark.<br>• Build a `DATE` from the day, month and year.<br>• Map the BOE region label to its INE community code.<br>[Holiday transformation](../../scripts/bronze_to_silver.py) |
 | Storage | Unpartitioned Parquet in DuckLake. |
-| Validation | Checks date and region keys, community references, and reconciliation to marked BOE cells. [Silver reference checks](../../sql/validation/reference_silver.sql) |
+| Validation | Checks date and region keys, community references, and reconciliation to marked BOE cells. [Silver reference checks](../../scripts/bronze_to_silver.py) |
 | Used by | [`gold_typical_day_patterns`](gold_typical_day_patterns.md) calendar classification and network day labels. |
 
 ## Columns
@@ -30,4 +30,4 @@ ORDER BY date, ccaa_code
 LIMIT 10;
 ```
 
-[Table catalog](README.md) · [Silver column contract](../../sql/schema/silver.sql)
+[Table catalog](README.md) · [Table definitions](../../scripts/create_tables.py)

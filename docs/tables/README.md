@@ -8,6 +8,10 @@ For all tables grouped by layer at a glance, open the
 [overview diagram (draw.io)](../diagrams/schemas/tables_overview.drawio). Per-layer schema
 diagrams with every column and type are in the [diagrams index](../diagrams/README.md).
 
+The cards show the logical types. A column typed as an `ENUM` (`trip_activity`,
+`zone_level`, `pattern_basis`, `day_type`, `day_of_week`, `time_band`) is stored as `VARCHAR` in DuckLake and
+its values are checked before each commit. [ADR 008](../decisions/008-logical-enums-physical-types.md)
+
 ## Bronze
 
 - [`bronze_mitma_od_daily`](bronze_mitma_od_daily.md). Published daily trip flows as delivered by MITMA.
@@ -22,32 +26,31 @@ diagrams with every column and type are in the [diagrams index](../diagrams/READ
 
 ## Silver
 
-- [`silver_fact_trips`](silver_fact_trips.md). Typed and aggregated trip flows by OD-hour and activity.
-- [`silver_fact_overnight`](silver_fact_overnight.md). Typed person counts by residence district and sleeping zone.
+- [`silver_fact_trips`](silver_fact_trips.md). Typed and aggregated trip flows by district OD-hour and activity.
+- [`silver_fact_overnight`](silver_fact_overnight.md). Typed person counts by residence district and sleeping district.
 - [`silver_dim_ccaa`](silver_dim_ccaa.md). Autonomous communities and cities used in administrative and calendar joins.
-- [`silver_dim_province`](silver_dim_province.md). Province keys, names and parent communities.
-- [`silver_dim_zone`](silver_dim_zone.md). Shared geography for mobility, metrics and maps.
+- [`silver_dim_province`](silver_dim_province.md). Province keys and names.
+- [`silver_dim_municipality`](silver_dim_municipality.md). MITMA municipalities with geometry and 2023 business counts.
+- [`silver_dim_gau`](silver_dim_gau.md). MITMA GAU with geometry.
+- [`silver_dim_zone`](silver_dim_zone.md). MITMA districts, the grain of every Silver fact, with keys to their municipality, GAU, province and community.
 - [`silver_holidays`](silver_holidays.md). Published public holidays by autonomous community or city.
-- [`silver_zone_metrics`](silver_zone_metrics.md). 2023 population, income and business metrics by MITMA zone.
+- [`silver_zone_metrics`](silver_zone_metrics.md). 2023 population, income and age metrics by MITMA district.
 
 ## Gold
 
-- [`gold_typical_day_patterns`](gold_typical_day_patterns.md). Typical hourly OD matrices by calendar day type or fitted cluster.
-- [`gold_day_assignments`](gold_day_assignments.md). Daily network summaries and their calendar and cluster labels.
-- [`gold_hourly_demand`](gold_hourly_demand.md). Average hourly network demand by calendar type or fit cluster.
+- [`gold_typical_day_patterns`](gold_typical_day_patterns.md). Typical hourly OD matrices by calendar day type, day of the week or fitted cluster.
+- [`gold_time_band_patterns`](gold_time_band_patterns.md). Typical OD matrices per time band (morning, interpeak, midday, evening, night).
+- [`gold_day_assignments`](gold_day_assignments.md). Daily network summaries and their calendar, day-of-week and cluster labels.
+- [`gold_hourly_demand`](gold_hourly_demand.md). Average hourly network demand by calendar type, day of the week or fit cluster.
 - [`gold_origin_demand`](gold_origin_demand.md). Average daily trips departing each zone by calendar day type.
-- [`gold_infrastructure_gaps`](gold_infrastructure_gaps.md). Observed and estimated weekly trips for eligible directed municipality pairs.
-- [`gold_gravity_zone_ranking`](gold_gravity_zone_ranking.md). Gravity comparison and publication coverage by municipality origin.
-- [`gold_gravity_calibration`](gold_gravity_calibration.md). Fitted multiplier and evidence for the municipality gravity model.
+- [`gold_infrastructure_gaps`](gold_infrastructure_gaps.md). Observed and estimated mean daily trips for eligible directed pairs of zones, at each level.
+- [`gold_gravity_zone_ranking`](gold_gravity_zone_ranking.md). Gravity comparison and publication coverage by origin zone, at each level.
+- [`gold_gravity_calibration`](gold_gravity_calibration.md). Coefficients and evidence of the log-linear gravity model, one fit per level.
+- [`gold_overnight_presence`](gold_overnight_presence.md). People staying overnight versus residents per district and night (BQ3 prototype).
 
 ## Load tracking
 
-- [`mobility_loads`](mobility_loads.md). Ledger of committed daily MITMA batches.
-- [`reference_load`](reference_load.md). Completion record for the fixed reference snapshot.
-- [`gold_runs`](gold_runs.md). Completion record for each validated Gold window.
-
-## Sprint 1 prototype
-
-- [`gold_overnight_presence`](gold_overnight_presence.md). A prototype of daily overnight presence and net balance by district.
+- [`mobility_loads`](mobility_loads.md). Ledger of committed daily MITMA files, per layer.
+- [`reference_load`](reference_load.md). Completion record of the 2023 reference tables, per layer.
 
 [Lakehouse map](../lakehouse.md) · [Schema overview](../lakehouse.md#schema-overview) · [Bronze to Silver guide](../bronze-to-silver.md)

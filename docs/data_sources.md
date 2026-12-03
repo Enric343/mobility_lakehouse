@@ -1,6 +1,6 @@
 # Data Sources
 
-Original downloads are organized by source in `data/raw/` (`mitma/`, `ine/`, and `boe/`). Git ignores `data/`, which also contains local databases. `{level}` = `distritos` (districts), `municipios` (municipalities) or `GAU` (Grandes Áreas Urbanas, large urban areas) — the three MITMA zoning levels, from finest to coarsest.
+Original downloads are organized by source in `data/raw/` (`mitma/`, `ine/`, and `boe/`). Git ignores `data/`, which also contains local databases. `{level}` = `distritos` (districts), `municipios` (municipalities) or `GAU` (Grandes Áreas Urbanas, large urban areas) — the three MITMA zoning levels, from finest to coarsest. MITMA also publishes the daily files per municipality and GAU, but they are exact sums of the district files, so only districts are downloaded ([ADR 005](decisions/005-district-grain-silver.md)).
 
 Business questions: **BQ1** typical day, **BQ2** gravity model and infrastructure gaps, **BQ3** overnight stays.
 
@@ -10,9 +10,9 @@ Source: <https://movilidad-opendata.mitma.es/>
 
 | Data | File (in `mitma/`) | What for |
 |---|---|---|
-| Trips | `estudios_basicos/por-{level}/viajes/ficheros-diarios/YYYY-MM/YYYYMMDD_Viajes_{level}.csv.gz` | BQ1 and BQ2: trips per hour and between zones |
-| Overnight stays | `estudios_basicos/por-{level}/pernoctaciones/ficheros-diarios/YYYY-MM/YYYYMMDD_Pernoctaciones_{level}.csv.gz` | BQ3: where people sleep and where they live |
-| INE to MITMA relation | `zonificacion/relacion_ine_zonificacionMitma.csv` | Move INE data to MITMA zones, and know the province of each zone |
+| Trips | `estudios_basicos/por-distritos/viajes/ficheros-diarios/YYYY-MM/YYYYMMDD_Viajes_distritos.csv.gz` | BQ1 and BQ2: trips per hour and between zones |
+| Overnight stays | `estudios_basicos/por-distritos/pernoctaciones/ficheros-diarios/YYYY-MM/YYYYMMDD_Pernoctaciones_distritos.csv.gz` | BQ3: where people sleep and where they live |
+| INE to MITMA relation | `zonificacion/relacion_ine_zonificacionMitma.csv` | Move INE data to MITMA districts, and know the municipality, GAU and province of each district |
 | Zone names | `zonificacion/zonificacion_{level}/nombres_*.csv` | Name of each zone |
 | Zone polygons | `zonificacion/zonificacion_{level}/zonificacion_*.shp` (and `.shx .dbf .prj .cpg`) | Maps for the article |
 | Zone centroids | `zonificacion/zonificacion_{level}/zonificacion_*_centroides.shp` (and `.shx .dbf .prj .cpg`) | BQ2: distance between zones (`d_ij`) |
@@ -37,7 +37,7 @@ Source: <https://movilidad-opendata.mitma.es/>
 
 ## How to get the data
 
-**MITMA, BOE and INE tables.** Run `python scripts/download_data.py [start] [end]` from the repository root. It defaults to the sample week, 2023-03-06 to 2023-03-12. A reference year of daily archives takes roughly 130 GiB at the sample's rate, before DuckLake storage. Download it with `python scripts/download_data.py 2023-01-01 2023-12-31 --allow-missing-days`.
+**MITMA, BOE and INE tables.** Run `python scripts/download_data.py [start] [end]` from the repository root. It defaults to the sample week, 2023-03-06 to 2023-03-12. A reference year of daily archives takes roughly 62 GiB at the sample's rate, before DuckLake storage. Download it with `python scripts/download_data.py 2023-01-01 2023-12-31 --allow-missing-days`.
 
 The documented gaps in MITMA's 2023 coverage are 26, 27, 30 and 31 October and 1, 2 and 3 November. With `--allow-missing-days`, the downloader reports daily HTTP 404 and 410 responses as `MISSING` and continues. Other errors and missing required reference files fail the task. The column dictionary is an optional reference.
 

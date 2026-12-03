@@ -6,9 +6,9 @@ Autonomous communities and cities used in administrative and calendar joins.
 |---|---|
 | Grain and key | One row per `ccaa_code`. |
 | Inputs | [`bronze_ine_provinces`](bronze_ine_provinces.md) |
-| Transformation | Deduplicates the INE community code and label across its provinces. [Dimension SQL](../../sql/bronze_to_silver/dimensions.sql) |
+| Transformation | Deduplicates the INE community code and label across its provinces. [Dimension SQL](../../scripts/bronze_to_silver.py) |
 | Storage | Unpartitioned Parquet in DuckLake. |
-| Validation | Checks unique community keys and province and holiday references. [Silver reference checks](../../sql/validation/reference_silver.sql) |
+| Validation | Checks unique community keys and province and holiday references. [Silver reference checks](../../scripts/bronze_to_silver.py) |
 | Used by | [`silver_dim_province`](silver_dim_province.md) and [`silver_holidays`](silver_holidays.md) |
 
 ## Columns
@@ -29,4 +29,4 @@ ORDER BY ccaa_code
 LIMIT 10;
 ```
 
-[Table catalog](README.md) · [Silver column contract](../../sql/schema/silver.sql)
+[Table catalog](README.md) · [Table definitions](../../scripts/create_tables.py)

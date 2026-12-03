@@ -1,5 +1,7 @@
 # 002. Commit validated daily mobility partitions in local DuckLake
 
+Superseded in part by [012](012-python-step-scripts.md): Bronze and Silver now commit in separate transactions, each with its own load record.
+
 ## Context
 
 Sprint 2 needs a persistent catalog for the 2023 inputs. A mobility file covers

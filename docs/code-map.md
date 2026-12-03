@@ -1,142 +1,94 @@
 # Code map
 
-How the code is organized and how a run flows through it. For the data
-architecture, the star schema and the design decisions, see the
-[lakehouse map](lakehouse.md); this page is about the files, not the tables.
+How the code is organized and how a run flows through it. For the tables and
+the design decisions, see the [lakehouse map](lakehouse.md).
 
-## The big picture
+## One script per pipeline step
 
-Two layers of code, split by language and responsibility:
-
-- **`scripts/` (Python)** orchestrates: it stages inputs, runs the SQL, checks
-  the results and commits. It holds no business rules beyond the K-means step.
-- **`sql/`** holds the actual definitions and transformations. DuckDB executes
-  it; DuckLake stores the committed result.
-
-So `scripts/` decides *when and over what*, `sql/` decides *what the data
-becomes*. Changing a calculation means editing `sql/` (and maybe `gold.py`),
-not the orchestration.
-
-## `scripts/` at a glance
+Each step of the Airflow DAG is one Python script in `scripts/`. The SQL is
+written inside the script, in functions that call `con.execute("""...""")`, so
+each step reads from top to bottom ([ADR 012](decisions/012-python-step-scripts.md)).
 
 ```text
 scripts/
-├─ run_sprint2.py          entry point · local DuckLake load
-├─ run_sprint1.py          entry point · Sprint 1 proof of concept
-├─ build_gold.py           entry point · build the Gold snapshot
-├─ download_data.py        entry point · fetch raw MITMA/INE/BOE files
-├─ render_sprint3.py       entry point · render the HTML report
-│
-├─ lakehouse/              ── build & populate the lakehouse (writes) ──
-│  ├─ catalog.py           open DuckLake, load extensions, transactions
-│  ├─ sources.py           raw file paths + reference inventory
-│  ├─ reference.py         load fixed 2023 geography, economics, holidays
-│  ├─ mobility.py          load daily trips & overnight facts
-│  ├─ validation.py        run SQL checks, stop a failed batch
-│  ├─ gold.py              build & publish the Gold snapshot
-│  └─ clustering.py        K-means on daily profiles (only non-SQL step)
-│
-└─ reporting/              ── read Gold, make figures & report (read-only) ──
-   ├─ charts.py            plots & choropleths from Gold rows
-   └─ sprint3.py           read Gold, write the offline HTML report
+├─ common.py            paths, source files, ENUM domains, connect(), run_checks()
+├─ download_data.py     1 · raw MITMA, INE and BOE files → data/raw/
+├─ create_tables.py     2 · catalog + every Bronze, Silver and Gold table
+├─ load_bronze.py       3 · raw files → Bronze, checks, commit
+├─ bronze_to_silver.py  4 · Bronze → Silver star schema, checks, commit
+├─ silver_to_gold.py    5 · Silver → Gold typical day (BQ1) and overnight presence, checks, commit
+├─ gravity_model.py     6 · gravity model fit (BQ2) → Gold, checks, commit
+└─ render_report.py     7 · Gold → HTML report with charts and maps
+dags/mobility_sprint3.py  runs the seven scripts in order
 ```
 
-The top-level `run_*` / `build_*` files are the commands you launch; the Sprint 3
-DAG in `dags/` calls the same `lakehouse/` code. See the [runbook](runbook.md).
+`common.py` is the only shared module. It holds what every step needs: the
+data folders, the source file names, the default sample week, the `ENUM`
+domains of the logical model and two functions:
 
-## `sql/` at a glance
+- `connect()` opens DuckDB with 4 threads and 4 GB, attaches the DuckLake
+  catalog as `lake` and creates the `ENUM` types.
+- `run_checks()` runs a query that returns `(check_name, issues)` rows, prints
+  `PASS`/`FAIL` and stops the script when a check fails. Stopping before
+  `COMMIT` rolls the open transaction back, so nothing is written.
 
-The folders follow the pipeline, in order:
+Every step except the download takes an optional window `[start] [end]` (the
+sample week by default) and `--lake-dir`.
+
+## What each step does
+
+| Step | Reads | Writes | Transactions | Checks |
+|---|---|---|---|---|
+| `download_data.py` | MITMA, INE and BOE websites | `data/raw/` | — | 52 provinces in 19 communities; complete file size |
+| `create_tables.py` | — | every table, partitions, load records | one | — |
+| `load_bronze.py` | `data/raw/` | `bronze_*`, `reference_load`, `mobility_loads` | one for the reference files, one per daily file | zoning coverage and keys, INE and BOE contents; daily file date, hours, numbers, duplicate keys, source columns |
+| `bronze_to_silver.py` | `bronze_*` | `silver_*`, `reference_load`, `mobility_loads` | one for the reference tables, one per daily file | keys, references, INE population and DIRCE totals; daily total equal to Bronze, zones and `ENUM` activities |
+| `silver_to_gold.py` | `silver_*` | BQ1 Gold tables, `gold_overnight_presence` | one per window | totals kept at every level and pattern basis, quartile order, day labels, `ENUM` domains |
+| `gravity_model.py` | `silver_*` | `gold_gravity_calibration`, `gold_infrastructure_gaps`, `gold_gravity_zone_ranking` | one per window | fit per level, estimates follow the fit, residual quantile, ranking totals |
+| `render_report.py` | Gold (read-only) | `data/reports/<start>_<end>/index.html` | — | Gold rows exist for the window |
+
+## How a run flows
 
 ```text
-sql/
-├─ schema/            ① define the tables (no data)
-├─ ingestion/         ② raw files → Bronze
-├─ bronze_to_silver/  ③ clean & type → Silver
-├─ silver_to_gold/    ④ aggregate → Gold (the analytical questions)
-├─ validation/        ⑤ quality checks, run before every commit
-└─ reporting/         ⑥ read-only views for the report
+download_data.py ──► data/raw/
+       │
+create_tables.py ──► empty tables (kept if they exist)
+       │
+load_bronze.py
+  reference files loaded? ── no ──► 7 reference tables → checks → COMMIT + reference_load('bronze')
+  for each day and dataset not in mobility_loads('bronze'):
+       read the CSV → checks → COMMIT Bronze rows + mobility_loads('bronze')
+       │
+bronze_to_silver.py
+  reference tables built? ── no ──► dimensions, holidays, metrics → checks → COMMIT + reference_load('silver')
+  for each day in Bronze and not in mobility_loads('silver'):
+       aggregate the Bronze day → checks (total = Bronze total) → COMMIT Silver rows + mobility_loads('silver')
+       │
+silver_to_gold.py  (needs every day of the window in Silver)
+  BEGIN · delete the window · per level: network profile → k-means → OD patterns by origin bucket
+  · overnight presence · checks · COMMIT
+       │
+gravity_model.py   (needs every day of the window in Silver)
+  BEGIN · delete the window · per level: masses → pairs → least squares → estimates → ranking · checks · COMMIT
+       │
+render_report.py ──► report (read-only)
 ```
 
-The fact SQL reads a staged Bronze table through `$source_table`. The daily-OD
-SQL uses the same parameter to read Silver trips. Each query serves every
-zoning level and date. The [Bronze to Silver rules](bronze-to-silver.md)
-explain the fact transformations in detail.
+A failed check stops the script before `COMMIT`. Bronze and Silver commit
+separately, so a Silver failure keeps the loaded Bronze file; the next run
+skips work already recorded in `mobility_loads` and `reference_load`.
 
-## How it all fits together
+## Inside the Gold steps
 
-A full run (the Sprint 3 DAG, or Sprint 2 up to the load) has two phases: it
-**builds** the lakehouse (writing, in transactions) and then **queries** it
-(read-only) for the report. In the diagram the main path runs straight down;
-each decision branches to the right, where finished work is skipped and a failed
-check aborts before anything is committed.
-
-```text
-═══ BUILD the lakehouse · writes, one transaction per commit ═══
-
-  download_data.py  ──►  raw files in data/raw/
-        │
-        ▼
-  reference already loaded? ──── yes ───►  skip
-        │ no
-        ▼
-  reference.py: stage → check → commit        (geography, economics, holidays)
-        │
-        ▼
-  for each daily mobility file:
-     │
-     ├─ already loaded? ──────────── yes ───►  skip this file
-     │     │ no
-     │     ▼
-     │  stage Bronze → run checks
-     │     │
-     │     ├─ checks fail? ───────── yes ───►  QualityError: no commit,
-     │     │     │ no                           retry on the next run
-     │     │     ▼
-     │     └─ transform Silver → commit Bronze + Silver + load record
-     ▼
-  gold.py: build Gold from Silver → run Gold checks
-        │
-        ├─ checks fail? ──────────── yes ───►  abort: no Gold commit
-        │ no
-        ▼
-  commit Gold snapshot
-
-═══ QUERY the lakehouse · read-only, no writes ═══
-
-  read one validated Gold snapshot  ──►  charts  ──►  HTML report
-  ad-hoc SQL for inspection             (see the runbook)
-```
-
-Every commit in the build phase groups its data with its tracking record in one
-transaction, so a run that stops midway leaves no half-finished state. The next
-run reads the tracking tables (`reference_load`, `mobility_loads`, `gold_runs`)
-and resumes from the first unfinished step. The query phase never writes, so it
-can run any time after Gold without touching the data.
-
-## Zoom in: how a daily load flows through the code
-
-A single daily mobility file, end to end, shows how the two layers interact:
-
-```text
-pending_files()                 what is not yet in mobility_loads
-      │
-      ▼
-ingestion/mobility_day.sql      stage the CSV into a Bronze temp table
-      │
-      ▼
-validation/bronze_trips.sql     issue counts; non-zero → QualityError, stop
-      │
-      ▼
-bronze_to_silver/fact_trips.sql transform staged rows into Silver
-      │
-      ▼
-catalog.transaction()           commit Bronze + Silver + mobility_loads together
-```
-
-An invalid batch leaves no load record, so a retry resumes where it stopped. The
-reference snapshot and the Gold build follow the same shape: stage, check,
-transform, commit as one transaction. Reporting runs only after Gold and opens
-the catalog read-only.
+- **Levels.** Silver stores districts. The temp table `zone_levels` lists each
+  Spanish district once per level with the zone that contains it, so a join
+  turns district trips into municipality or GAU trips. Foreign zones are left
+  out there ([ADR 009](decisions/009-gold-spain-only.md)).
+- **Origin buckets.** `silver_to_gold.py` aggregates the OD trips of one group
+  of origins at a time (`hash(origin) % buckets`, one bucket per three days of
+  the window). A long window never holds the full OD table in memory.
+- **Non-SQL parts.** k-means (`cluster_days`) uses scikit-learn on the 24
+  hourly shares of each day; the gravity fit (`fit`) uses `numpy.linalg.lstsq`.
+  Both read their input with a query and write their result back to DuckDB.
 
 [Lakehouse map](lakehouse.md) · [Bronze to Silver](bronze-to-silver.md) · [Runbook](runbook.md) · [Table catalog](tables/README.md)

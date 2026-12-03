@@ -22,46 +22,55 @@ airflow db migrate
 airflow dags test mobility_sprint3 2023-03-12
 ```
 
-The DAG downloads inputs, loads Bronze and Silver, builds and validates Gold,
-and publishes the report. It uses the existing sample week
-(6–12 March 2023). The Airflow argument is the logical run date. The DAG is manual
-and allows one active run for the local catalog. The source and Gold load records
-let repeated runs reuse data. Gold checks run on both fresh and reused outputs.
-The Airflow database and logs stay under
+The DAG runs the seven steps of `scripts/` in order for the sample week
+(6–12 March 2023): download, create tables, load Bronze, Bronze to Silver,
+Silver to Gold, gravity model and report. The Airflow argument is the logical
+run date. The DAG is manual and allows one active run for the local catalog.
+Load records let repeated runs skip loaded files; the two Gold steps rebuild
+their window each time. The Airflow database and logs stay under
 `AIRFLOW_HOME`. [Airflow installation and Windows support](https://airflow.apache.org/docs/apache-airflow/3.2.1/installation/prerequisites.html)
 
-For direct execution against the existing Silver data, run these commands in a
-Python environment on Windows or Linux.
+## Run the steps without Airflow
+
+From the repository root, in a Python environment on Windows or Linux:
 
 ```shell
 python -m pip install -r requirements-sprint3.txt
-python scripts/build_gold.py
-python scripts/render_sprint3.py
+python scripts/download_data.py
+python scripts/create_tables.py
+python scripts/load_bronze.py
+python scripts/bronze_to_silver.py
+python scripts/silver_to_gold.py
+python scripts/gravity_model.py
+python scripts/render_report.py
 ```
 
-Open `data/reports/sprint3/index.html` for the analysis. The folder also contains
-two PNG maps and two analytical plots. `scripts/build_gold.py --rebuild` replaces
-the sample's Gold snapshot after a model change. Run the report command again to
-publish the updated figures. [Gold metrics and interpretation](sprint3.md)
-
-## Load Bronze and Silver separately
-
-From the repository root, using a Python environment with `pip`:
+Every step except `create_tables.py` takes an inclusive window, the sample week
+by default; a single date is a one-day window. Steps 3–7 also take
+`--lake-dir` (default `data/lakehouse/`) to use another catalog. For example,
+for March 2023:
 
 ```shell
-python -m pip install -r requirements.txt
-python scripts/download_data.py
-python scripts/run_sprint2.py
+python scripts/download_data.py 2023-03-01 2023-03-31
+python scripts/load_bronze.py 2023-03-01 2023-03-31
+python scripts/bronze_to_silver.py 2023-03-01 2023-03-31
+python scripts/silver_to_gold.py 2023-03-01 2023-03-31
+python scripts/gravity_model.py 2023-03-01 2023-03-31
+python scripts/render_report.py 2023-03-01 2023-03-31
 ```
 
-The default window is 2023-03-06 through 2023-03-12 at district, municipality
-and GAU levels. Downloads are cached under `data/raw/`. The catalog and Parquet
-files are stored in `data/lakehouse/`. Both commands accept inclusive dates
-and treat a single date as a one-day window. Required download failures stop
-the run. For ranges with gaps documented by MITMA, pass `--allow-missing-days`
-to both commands to continue past daily HTTP 404/410 responses and load the
-available files. Use `--lake-dir` on the load command to create a separate
-local catalog.
+- Downloads are cached in `data/raw/`; only district daily files are downloaded,
+  zone names and geometries for the three levels.
+- For ranges with days MITMA did not publish, pass `--allow-missing-days` to
+  the download, Bronze and Silver steps. The Gold steps need every day of their
+  window.
+- The report is written to `data/reports/<start>_<end>/index.html`.
+  [Gold metrics and interpretation](sprint3.md)
+- DuckDB uses at most 4 threads and 4 GB and spills to `<lake-dir>/tmp/`, so a
+  long Gold window needs free disk space there.
+- `create_tables.py` only creates missing tables. After changing a column list
+  or a `NOT NULL` constraint, use a new `--lake-dir` (or delete
+  `data/lakehouse/`) instead of reusing the old catalog.
 
 ## Query the local lakehouse
 
@@ -77,11 +86,8 @@ with duckdb.connect() as conn:
     catalog = Path("data/lakehouse/catalog.ducklake").resolve().as_posix().replace("'", "''")
     warehouse = Path("data/lakehouse/warehouse").resolve().as_posix().replace("'", "''")
     conn.execute(f"ATTACH 'ducklake:{catalog}' AS lake (DATA_PATH '{warehouse}/', OVERRIDE_DATA_PATH true, READ_ONLY)")
-    conn.sql("SELECT * FROM lake.main.mobility_loads ORDER BY observation_date, zone_level, dataset LIMIT 10").show()
+    conn.sql("SELECT * FROM lake.main.mobility_loads ORDER BY observation_date, dataset, layer LIMIT 10").show()
 ```
-
-Run `python scripts/run_sprint1.py` to exercise the original two Gold examples
-in a disposable DuckDB session.
 
 The same connection can run the SQL examples in the [table catalog](tables/README.md).
 
@@ -92,5 +98,12 @@ Jupyter, pandas, DuckDB's `spatial` extension and the downloaded INE
 province list described in the source inventory. It retains the source analysis,
 zone matching, socioeconomic metrics, and holiday experiments.
 
-The Silver schema notebook resets the seven Silver tables in
+The Silver schema notebook resets the ten Silver tables in
 `data/lakehouse.duckdb`. Use it with a disposable local database.
+
+Notebooks `01` to `08` are a simplified, standalone version of Sprints 1 and 2:
+explore the raw files, create Bronze, Silver and Gold, load and transform the
+sample week, and answer BQ1 and BQ2. Run them in order after downloading the
+data. They write their own DuckLake catalog to `data/notebook_lake/` (about
+3.6 GB) and need `scikit-learn` for the k-means in `08`. Notebooks `02`–`04`
+drop and recreate their tables, so rerun them before `05`–`07`.
