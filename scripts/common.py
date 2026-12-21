@@ -54,12 +54,16 @@ def zone_shape_file(level, extension="shp", centroid=False):
 # compare them with enum_range(NULL::<type>).
 ENUMS = {
     "trip_activity": ("casa", "trabajo_estudio", "frecuente", "no_frecuente"),
-    "zone_level": ("distritos", "municipios", "GAU"),
+    # BQ1 and BQ2 use the three MITMA levels; BQ3 also provinces and communities (ADR 015).
+    "zone_level": ("distritos", "municipios", "GAU", "provincias", "comunidades"),
     "pattern_basis": ("calendar", "day_of_week", "cluster"),
     "day_type": ("weekday", "weekend", "holiday"),
     "day_of_week": ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"),
     "time_band": ("night", "morning_peak", "interpeak", "midday_peak", "evening_peak"),
-    "origin_scope": ("same_province", "same_community", "other_community"),
+    # Meteorological seasons; 'year' is a whole calendar year (ADR 015).
+    "season": ("winter", "spring", "summer", "autumn", "year"),
+    "flow_direction": ("inbound", "outbound"),
+    "flow_scope": ("same_province", "same_community", "other_community"),
 }
 
 

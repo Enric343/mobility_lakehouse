@@ -25,7 +25,7 @@ Partitioning follows the filters used in the pipeline. The Bronze mobility
 tables split by source date. Silver trips split by calendar year, month and
 day. Silver overnight stays split by date. Gold OD matrices (hourly and per time
 band) split by reporting window, level and pattern basis.
-The gravity pair table and the nightly and hourly BQ3 tables split by reporting window and level. [Partition definitions](../scripts/create_tables.py)
+The gravity pair table and the nightly, flow and hourly BQ3 tables split by reporting window and level. [Partition definitions](../scripts/create_tables.py)
 
 The local catalog holds January–April 2023: 22 GB of daily source archives and
 37 GB of Parquet, including reference data and the Gold windows for the sample
@@ -67,7 +67,7 @@ flowchart LR
     F2 --> G3[gold_floating_population]
     D3 -.-> G3
     G3 --> G4[gold_floating_patterns]
-    F2 --> G5[gold_floating_origins]
+    F2 --> G5[gold_floating_flows]
     F1 --> G6[gold_daytime_presence]
     G3 --> G6
 ```
@@ -215,6 +215,7 @@ The choices that shape the model. Larger ones have an [ADR](decisions/).
 13. **Typical day by calendar type, day of week and cluster, per hour and per time band**: holidays are their own pattern, and the bands follow the weekday profile, including the Spanish lunch peak. [ADR 010](decisions/010-typical-day-definition.md)
 14. **Log-linear gravity model calibrated on well-connected pairs**: elasticities fitted in logarithms on published pairs, with `k` at the 75th percentile of the residuals; unpublished pairs stay out of the fit. [ADR 011](decisions/011-log-linear-gravity-model.md)
 15. **Floating population against MITMA residents**: BQ3 divides the people sleeping in a zone by its MITMA residents that night, dates a night by the morning after, and estimates daytime presence from the night's people and the domestic trips. MITMA counts residents of Spain only. [ADR 014](decisions/014-floating-population.md)
+16. **BQ3 by meteorological season, at five levels**: the nightly BQ3 tables add provinces and communities, patterns and flows are kept per season, year and the whole window, and flows go both ways (visitors in, residents out). Districts whose residents-at-home row MITMA did not publish that night are left out of the ratio, so they show no data instead of a false 0. [ADR 015](decisions/015-floating-population-seasons-flows.md)
 
 ## Inspect the lakehouse
 

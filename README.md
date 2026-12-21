@@ -37,6 +37,8 @@ Secondary references: [Diagrams](docs/diagrams/README.md) ·
 
 The generated reports are at `data/reports/2023-03-06_2023-03-12/index.html` (BQ1, BQ2) and
 `data/reports/2023-03-06_2023-03-12/floating_population/index.html` (BQ3) after the sample run.
+The BQ3 report for the whole of 2023 is built as the [Runbook](docs/runbook.md) shows, at
+`data/reports/2023-01-01_2023-12-31/floating_population/index.html`.
 
 For what each step does, and how a run flows through the code, see the
 [Code map](docs/code-map.md).

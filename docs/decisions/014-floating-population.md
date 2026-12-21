@@ -1,5 +1,8 @@
 # 014. BQ3: floating population from MITMA overnight stays
 
+Partly superseded by [015](015-floating-population-seasons-flows.md): levels,
+seasons, two-way flows and the report maps.
+
 Replaces the district-only `gold_overnight_presence` prototype of
 [012](012-python-step-scripts.md).
 

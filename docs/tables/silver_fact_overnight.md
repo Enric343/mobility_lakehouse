@@ -9,7 +9,7 @@ Typed person counts by residence district and sleeping zone.
 | Transformation | • Cast `fecha` → `DATE` and `personas` → `DOUBLE`.<br>• Rename the source zone codes to English keys.<br>• Keep the source grain: one Bronze row stays one Silver row (no aggregation).<br>[Overnight transformation](../../scripts/bronze_to_silver.py) |
 | Storage | Parquet partitioned by `date`. |
 | Validation | Checks both zone references and reconciles the row count and total persons to the Bronze day. [Silver checks](../../scripts/bronze_to_silver.py) |
-| Used by | [`gold_floating_population`](gold_floating_population.md), [`gold_floating_origins`](gold_floating_origins.md) |
+| Used by | [`gold_floating_population`](gold_floating_population.md), [`gold_floating_flows`](gold_floating_flows.md) |
 
 ## Columns
 

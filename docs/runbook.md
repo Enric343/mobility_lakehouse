@@ -66,28 +66,37 @@ python scripts/render_floating_report.py 2023-03-01 2023-03-31
 
 The BQ3 steps only need trips and overnight stays in Silver, not the BQ1 and
 BQ2 Gold tables, so they can run alone on a longer window. The published BQ3
-report covers January–April 2023 (about 8 minutes for the Gold step):
+report covers the whole of 2023. MITMA did not publish some days, so the
+year needs `--allow-missing-days` from download to the BQ3 Gold step:
 
 ```shell
-python scripts/floating_population.py 2023-01-01 2023-04-30
-python scripts/render_floating_report.py 2023-01-01 2023-04-30
+python scripts/download_data.py 2023-01-01 2023-12-31 --allow-missing-days
+python scripts/load_bronze.py 2023-01-01 2023-12-31 --allow-missing-days
+python scripts/bronze_to_silver.py 2023-01-01 2023-12-31 --allow-missing-days
+python scripts/floating_population.py 2023-01-01 2023-12-31 --allow-missing-days
+python scripts/render_floating_report.py 2023-01-01 2023-12-31
 ```
 
 - Downloads are cached in `data/raw/`; only district daily files are downloaded,
   zone names and geometries for the three levels.
 - For ranges with days MITMA did not publish, pass `--allow-missing-days` to
-  the download, Bronze and Silver steps. The Gold steps need every day of their
-  window.
+  the download, Bronze and Silver steps, and to `floating_population.py`,
+  which leaves those nights out. The BQ1 and BQ2 Gold steps need every day of
+  their window.
 - The report is written to `data/reports/<start>_<end>/index.html`.
   [Gold metrics and interpretation](sprint3.md)
-- The BQ3 report is written to `data/reports/<start>_<end>/floating_population/`:
-  `index.html` works offline; the Kepler.gl maps in `maps/` load kepler.gl
-  from a CDN and need internet. [BQ3 analysis](floating-population.md)
+- The BQ3 report is one file, `data/reports/<start>_<end>/floating_population/index.html`,
+  with its charts and maps inside; it works offline. [BQ3 analysis](floating-population.md)
 - DuckDB uses at most 4 threads and 4 GB and spills to `<lake-dir>/tmp/`, so a
-  long Gold window needs free disk space there.
+  long Gold window needs free disk space there. For 2023: Bronze about 46 s
+  and Silver about 3 s per day; the BQ3 Gold step 31 min, with up to 5.5 GB of
+  memory and 22 GB of spill; the report 45 s. The year takes 64 GB of raw
+  files and about 90 GB in Bronze and Silver; keep 30 GB free for the spill.
 - `create_tables.py` only creates missing tables. After changing a column list
   or a `NOT NULL` constraint, use a new `--lake-dir` (or delete
-  `data/lakehouse/`) instead of reusing the old catalog.
+  `data/lakehouse/`) instead of reusing the old catalog. A Gold table can
+  instead be dropped and recreated, since its step rebuilds it from Silver
+  (done for the four BQ3 tables in ADR 015).
 
 ## Query the local lakehouse
 

@@ -9,7 +9,7 @@ For all tables grouped by layer at a glance, open the
 diagrams with every column and type are in the [diagrams index](../diagrams/README.md).
 
 The cards show the logical types. A column typed as an `ENUM` (`trip_activity`,
-`zone_level`, `pattern_basis`, `day_type`, `day_of_week`, `time_band`, `origin_scope`) is stored as `VARCHAR` in DuckLake and
+`zone_level`, `pattern_basis`, `day_type`, `day_of_week`, `time_band`, `season`, `flow_direction`, `flow_scope`) is stored as `VARCHAR` in DuckLake and
 its values are checked before each commit. [ADR 008](../decisions/008-logical-enums-physical-types.md)
 
 ## Bronze
@@ -47,8 +47,8 @@ its values are checked before each commit. [ADR 008](../decisions/008-logical-en
 - [`gold_gravity_zone_ranking`](gold_gravity_zone_ranking.md). Gravity comparison and publication coverage by origin zone, at each level.
 - [`gold_gravity_calibration`](gold_gravity_calibration.md). Coefficients and evidence of the log-linear gravity model, one fit per level.
 - [`gold_floating_population`](gold_floating_population.md). People sleeping in each zone versus its residents, per night (BQ3).
-- [`gold_floating_patterns`](gold_floating_patterns.md). Average floating population of each zone per night type.
-- [`gold_floating_origins`](gold_floating_origins.md). Residence province of the visitors of each zone, per night type.
+- [`gold_floating_patterns`](gold_floating_patterns.md). Average floating population of each zone per season or year and night type.
+- [`gold_floating_flows`](gold_floating_flows.md). Visitors of each zone by province of residence, and its residents away by province where they slept.
 - [`gold_daytime_presence`](gold_daytime_presence.md). Estimated people in each zone hour by hour, per day type.
 
 ## Load tracking

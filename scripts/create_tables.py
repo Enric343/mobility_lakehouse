@@ -173,28 +173,41 @@ CREATE TABLE gold_origin_demand (
     origin_zone_id VARCHAR NOT NULL, day_type day_type NOT NULL,
     avg_daily_trips DOUBLE NOT NULL, observed_days BIGINT NOT NULL
 );
--- BQ3 floating population (ADR 014). The night of `date` is the night that ends
--- that morning. residents = residents_home + residents_away and
--- people_present = residents_home + visitors. The ratios are null without residents.
+-- BQ3 floating population (ADR 014, ADR 015) at the three MITMA levels plus
+-- provinces and communities. The night of `date` is the night that ends that
+-- morning. residents = residents_home + residents_away and people_present =
+-- residents_home + visitors. MITMA leaves out the residents-at-home row of some
+-- small districts on some nights (missing_home_share: their share of the zone's
+-- INE population). presence_ratio = people_present / residents without the rows
+-- that touch those districts; null if no resident is left.
 CREATE TABLE gold_floating_population (
     period_start DATE NOT NULL, period_end DATE NOT NULL, zone_level zone_level NOT NULL,
     zone_id VARCHAR NOT NULL, date DATE NOT NULL, day_type day_type NOT NULL, day_of_week day_of_week NOT NULL,
+    season season NOT NULL, season_year VARCHAR NOT NULL,
     residents DOUBLE NOT NULL, people_present DOUBLE NOT NULL, residents_home DOUBLE NOT NULL,
     visitors DOUBLE NOT NULL, residents_away DOUBLE NOT NULL, net_floating_people DOUBLE NOT NULL,
-    presence_ratio DOUBLE
+    missing_home_share DOUBLE NOT NULL, presence_ratio DOUBLE
 );
--- Pattern is a day_type value (calendar basis) or a day_of_week value or 'holiday' (day_of_week basis).
+-- One row per zone, period and pattern. A period is a season of one year
+-- (season_year '2023', or '2022/2023' for a winter), a season over all years
+-- (season_year 'all'), a calendar year (season 'year') or the whole window
+-- (season 'year', season_year 'all'). Pattern is a day_type value (calendar
+-- basis) or a day_of_week value or 'holiday' (day_of_week basis).
 CREATE TABLE gold_floating_patterns (
     period_start DATE NOT NULL, period_end DATE NOT NULL, zone_level zone_level NOT NULL,
-    zone_id VARCHAR NOT NULL, pattern_basis pattern_basis NOT NULL, pattern VARCHAR NOT NULL, nights BIGINT NOT NULL,
+    zone_id VARCHAR NOT NULL, season season NOT NULL, season_year VARCHAR NOT NULL,
+    pattern_basis pattern_basis NOT NULL, pattern VARCHAR NOT NULL, nights BIGINT NOT NULL, ratio_nights BIGINT NOT NULL,
     avg_residents DOUBLE NOT NULL, avg_people_present DOUBLE NOT NULL, avg_visitors DOUBLE NOT NULL,
     avg_residents_away DOUBLE NOT NULL, presence_ratio DOUBLE, median_presence_ratio DOUBLE,
     max_presence_ratio DOUBLE, peak_date DATE
 );
-CREATE TABLE gold_floating_origins (
+-- inbound: visitors of the zone by province of residence. outbound: residents
+-- sleeping in another Spanish zone of the level, by province where they slept.
+CREATE TABLE gold_floating_flows (
     period_start DATE NOT NULL, period_end DATE NOT NULL, zone_level zone_level NOT NULL,
-    zone_id VARCHAR NOT NULL, day_type day_type NOT NULL, residence_province_code VARCHAR NOT NULL,
-    origin_scope origin_scope NOT NULL, avg_visitors DOUBLE NOT NULL, visitor_share DOUBLE NOT NULL
+    zone_id VARCHAR NOT NULL, season season NOT NULL, season_year VARCHAR NOT NULL, day_type day_type NOT NULL,
+    direction flow_direction NOT NULL, province_code VARCHAR NOT NULL, flow_scope flow_scope NOT NULL,
+    avg_people DOUBLE NOT NULL, people_share DOUBLE NOT NULL
 );
 -- People in the zone at the end of each hour: the night's people_present plus
 -- the domestic arrivals minus departures since 00:00, averaged per day type.
@@ -253,6 +266,7 @@ ALTER TABLE lake.main.gold_typical_day_patterns SET PARTITIONED BY (period_start
 ALTER TABLE lake.main.gold_time_band_patterns SET PARTITIONED BY (period_start, period_end, zone_level, pattern_basis);
 ALTER TABLE lake.main.gold_infrastructure_gaps SET PARTITIONED BY (period_start, period_end, zone_level);
 ALTER TABLE lake.main.gold_floating_population SET PARTITIONED BY (period_start, period_end, zone_level);
+ALTER TABLE lake.main.gold_floating_flows SET PARTITIONED BY (period_start, period_end, zone_level);
 ALTER TABLE lake.main.gold_daytime_presence SET PARTITIONED BY (period_start, period_end, zone_level);
 """
 

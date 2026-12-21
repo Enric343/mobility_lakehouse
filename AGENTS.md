@@ -39,8 +39,8 @@ ENGINEERING PRINCIPLES:
 - Bronze and Silver commit in separate transactions: each daily file is committed with its `mobility_loads` row for that layer, and the reference tables with their `reference_load` row. Use the load records to skip completed work on retries. Each Gold step replaces its window in one transaction.
 - The Airflow DAG in `dags/` runs the step scripts in order for the original sample week; every step also takes a longer window of loaded days.
 - Keep the non-SQL model steps small and inside their step: k-means day clustering in `silver_to_gold.py` and the log-linear gravity fit in `gravity_model.py` (ADR 010, ADR 011, ADR 013).
-- BQ3 (floating population) is built by `floating_population.py` from Silver only, and reported by `render_floating_report.py` with Plotly charts and Kepler.gl maps. The presence ratio divides people sleeping in a zone by its MITMA residents; a night is dated by the morning after (ADR 014).
-- Gold and the report cover the three MITMA levels: districts, municipalities and GAU.
+- BQ3 (floating population) is built by `floating_population.py` from Silver only, and reported by `render_floating_report.py` in one offline HTML file whose charts (SVG) and maps (canvas) are drawn by its embedded script, with no chart or map library. The presence ratio divides people sleeping in a zone by its MITMA residents; a night is dated by the morning after; patterns and flows are kept per meteorological season, year and whole window (ADR 014, ADR 015).
+- Gold and the report cover the three MITMA levels: districts, municipalities and GAU. The nightly BQ3 tables also cover provinces and communities (ADR 015).
 - Require complete daily inputs for Sprint 3. Use `--allow-missing-days` explicitly for incremental ranges with documented gaps.
 - Never silently change table schemas, grains or business definitions.
 - Silver stores mobility and INE data per MITMA district. Load only the district daily files and derive municipality, GAU, province and community results by grouping through `silver_dim_zone` (ADR 005).

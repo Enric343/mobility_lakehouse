@@ -39,10 +39,12 @@ def download(path, url=None, allow_missing=False):
         raise SystemExit(f"HTTP {error.code} downloading {path}")
     # Write to a .part file and rename it only when complete, so an interrupted
     # download is not mistaken for a finished one next time.
+    # response.length counts down while reading, so keep the announced size first.
     partial = target.with_name(target.name + ".part")
+    expected = response.length
     with response, partial.open("wb") as output:
         shutil.copyfileobj(response, output)
-        if response.length is not None and output.tell() != response.length:
+        if expected is not None and output.tell() != expected:
             raise SystemExit(f"Incomplete download for {path}")
     partial.replace(target)
     print("ok", path)

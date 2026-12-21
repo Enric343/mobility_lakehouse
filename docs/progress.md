@@ -378,7 +378,45 @@ With DuckDB 1.5.6 on the main catalog (January–April 2023 in Silver):
 The Airflow DAG was updated to nine steps but not run: Airflow is not
 installed in this environment.
 
+## BQ3 for the whole of 2023, own report and zone analysis · 21 December 2026
+
+- **Gold.** BQ3 at five levels (adds provinces and communities), with
+  patterns and flows per meteorological season, year and whole window.
+  `gold_floating_flows` (visitors by province of residence, residents away by
+  province where they slept) replaces `gold_floating_origins`. Districts
+  missing MITMA's at-home row are left out of the ratio instead of showing a
+  false 0. `floating_population.py` takes `--allow-missing-days`.
+  [ADR 015](decisions/015-floating-population-seasons-flows.md)
+- **Report.** One offline page with its own SVG charts and canvas maps, dark
+  theme, no Plotly or Kepler.gl: GAU map per season and night type,
+  night-by-night and hour-by-hour animations, flows, emptying map, and an
+  analysis of any GAU-level zone against Spain, its neighbours and its
+  districts. [BQ3 analysis](floating-population.md)
+- **Data.** 2023 loaded to Bronze and Silver: 358 days. MITMA did not publish
+  26, 27, 30, 31 October and 1–3 November. `download_data.py` no longer
+  rejects every complete file (it read the response size after the download).
+
+### Verification
+
+- `floating_population.py` passed its eight checks for the sample week,
+  January–April and 1 January–31 December 2023 (31 min, 5.5 GB peak memory,
+  22 GB peak spill). Each check was also made to fail on purpose (ratio rows
+  left out, lost inbound and outbound flows, a lost pattern night, a season
+  outside its domain) and caught it.
+- Bronze and Silver loads of May–December passed every per-day check.
+- The sample-week, January–April and 2023 reports were opened in headless
+  Chromium: every tab and select switched (2,173 controls in 2023) with no
+  script error, animation speeds measured, tooltips and zone selection by
+  map, list and typed name checked.
+
+| 2023 | Value |
+|---|---:|
+| Mean share of residents sleeping outside their GAU | 7.0% |
+| Busiest night (13 August) | 19.4% |
+| GAU-level zones compared in the zone analysis (1,000+ residents) | 2,033 |
+
 ## Next · Sprint 4
 
 - Move the validated DAG tasks to AWS Batch and review the resulting cloud run.
 - Address feedback on the Gold analyses, and relate BQ3 to the BQ2 gaps.
+- Answer any query polygon (not only GAU-level zones) from the district tables.
