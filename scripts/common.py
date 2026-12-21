@@ -1,4 +1,4 @@
-"""Shared settings for the pipeline steps: paths, source files, ENUM domains and the DuckDB connection."""
+"""Shared settings for the pipeline steps: paths, source files, ENUM domains, Gold rules and the DuckDB connection."""
 
 import argparse
 from datetime import date, timedelta
@@ -59,7 +59,30 @@ ENUMS = {
     "day_type": ("weekday", "weekend", "holiday"),
     "day_of_week": ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"),
     "time_band": ("night", "morning_peak", "interpeak", "midday_peak", "evening_peak"),
+    "origin_scope": ("same_province", "same_community", "other_community"),
 }
+
+
+def gold_rules(con):
+    """Rules shared by the Gold steps: day types (ADR 010) and the Spanish zones of each level (ADR 009).
+
+    zone_levels has each Spanish district once per level, with the ID of the
+    zone that contains it. Foreign zones and 'externo' are left out, so a Gold
+    result that joins it drops anything with a foreign end.
+    """
+    con.execute("""
+        CREATE OR REPLACE TEMP MACRO calendar_type(day, is_holiday) AS
+            CASE WHEN is_holiday THEN 'holiday' WHEN isodow(day) IN (6, 7) THEN 'weekend' ELSE 'weekday' END;
+        -- A holiday is its own pattern, whatever weekday it falls on.
+        CREATE OR REPLACE TEMP MACRO week_pattern(day, is_holiday) AS
+            CASE WHEN is_holiday THEN 'holiday' ELSE lower(dayname(day)) END;
+        CREATE OR REPLACE TEMP TABLE zone_levels AS
+        SELECT l.zone_level, z.zone_id AS district_id, l.zone_id, z.province_code, z.ccaa_code
+        FROM lake.main.silver_dim_zone z
+        CROSS JOIN LATERAL (VALUES ('distritos', z.zone_id), ('municipios', z.municipality_id),
+                                   ('GAU', z.gau_id)) l(zone_level, zone_id)
+        WHERE NOT z.is_foreign
+    """)
 
 
 def days(start, end):

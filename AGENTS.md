@@ -13,7 +13,7 @@ Avoid temporary notes, implementation histories, and redundant information.
 Never remove existing instructions without a justified reason and without asking the user first
 
 DOCUMENTATION:
-Keep the README as an index. Use `docs/lakehouse.md` for data architecture (layers, schema, design decisions), `docs/code-map.md` for code architecture (what each step script in `scripts/` does and how a run flows), `docs/bronze-to-silver.md` for transformation rules, `docs/tables/` for table cards, and `docs/runbook.md` for execution.
+Keep the README as an index. Use `docs/lakehouse.md` for data architecture (layers, schema, design decisions), `docs/code-map.md` for code architecture (what each step script in `scripts/` does and how a run flows), `docs/bronze-to-silver.md` for transformation rules, `docs/tables/` for table cards, `docs/runbook.md` for execution, `docs/sprint3.md` for the BQ1 and BQ2 results and `docs/floating-population.md` for the BQ3 questions and results.
 Record significant technical decisions in docs/decisions/.
 Each record should explain:
 - Context and problem
@@ -31,7 +31,7 @@ PROGRESS TRACKING:
 - Remove outdated pending tasks when they are completed.
 
 ENGINEERING PRINCIPLES:
-- One Python script per pipeline step in `scripts/` (download, create tables, load Bronze, Bronze to Silver, Silver to Gold, gravity model, report), each readable top to bottom. Write the SQL inside the script with `con.execute("""...""")`, as in the course examples; no `.sql` files and no extra helper modules. `scripts/common.py` is the only shared module (paths, source files, `ENUM` domains, `connect()`, `run_checks()`) (ADR 012).
+- One Python script per pipeline step in `scripts/` (download, create tables, load Bronze, Bronze to Silver, Silver to Gold, gravity model, floating population, report, floating population report), each readable top to bottom. Write the SQL inside the script with `con.execute("""...""")`, as in the course examples; no `.sql` files and no extra helper modules. `scripts/common.py` is the only shared module (paths, source files, `ENUM` domains, `gold_rules()` for the day types and `zone_levels` shared by the Gold steps, `connect()`, `run_checks()`) (ADR 012, ADR 014).
 - Preserve existing working code and documentation.
 - Prefer simple, maintainable solutions over unnecessary abstractions.
 - Use notebooks primarily for exploration, prototyping and visualization.
@@ -39,6 +39,7 @@ ENGINEERING PRINCIPLES:
 - Bronze and Silver commit in separate transactions: each daily file is committed with its `mobility_loads` row for that layer, and the reference tables with their `reference_load` row. Use the load records to skip completed work on retries. Each Gold step replaces its window in one transaction.
 - The Airflow DAG in `dags/` runs the step scripts in order for the original sample week; every step also takes a longer window of loaded days.
 - Keep the non-SQL model steps small and inside their step: k-means day clustering in `silver_to_gold.py` and the log-linear gravity fit in `gravity_model.py` (ADR 010, ADR 011, ADR 013).
+- BQ3 (floating population) is built by `floating_population.py` from Silver only, and reported by `render_floating_report.py` with Plotly charts and Kepler.gl maps. The presence ratio divides people sleeping in a zone by its MITMA residents; a night is dated by the morning after (ADR 014).
 - Gold and the report cover the three MITMA levels: districts, municipalities and GAU.
 - Require complete daily inputs for Sprint 3. Use `--allow-missing-days` explicitly for incremental ranges with documented gaps.
 - Never silently change table schemas, grains or business definitions.

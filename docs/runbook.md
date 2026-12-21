@@ -12,9 +12,9 @@ Run these commands from the repository root inside that environment.
 ```bash
 python3 -m venv .venv/airflow
 source .venv/airflow/bin/activate
-python -m pip install -r requirements-airflow.txt \
+python -m pip install apache-airflow==3.2.1 \
   --constraint https://raw.githubusercontent.com/apache/airflow/constraints-3.2.1/constraints-3.12.txt
-python -m pip install -r requirements-sprint3.txt
+python -m pip install -r requirements.txt
 export AIRFLOW_HOME="$HOME/.local/share/mobility-airflow"
 export AIRFLOW__CORE__DAGS_FOLDER="$PWD/dags"
 export AIRFLOW__CORE__LOAD_EXAMPLES=False
@@ -22,11 +22,12 @@ airflow db migrate
 airflow dags test mobility_sprint3 2023-03-12
 ```
 
-The DAG runs the seven steps of `scripts/` in order for the sample week
+The DAG runs the nine steps of `scripts/` in order for the sample week
 (6–12 March 2023): download, create tables, load Bronze, Bronze to Silver,
-Silver to Gold, gravity model and report. The Airflow argument is the logical
+Silver to Gold, gravity model, floating population, report and floating
+population report. The Airflow argument is the logical
 run date. The DAG is manual and allows one active run for the local catalog.
-Load records let repeated runs skip loaded files; the two Gold steps rebuild
+Load records let repeated runs skip loaded files; the three Gold steps rebuild
 their window each time. The Airflow database and logs stay under
 `AIRFLOW_HOME`. [Airflow installation and Windows support](https://airflow.apache.org/docs/apache-airflow/3.2.1/installation/prerequisites.html)
 
@@ -35,18 +36,20 @@ their window each time. The Airflow database and logs stay under
 From the repository root, in a Python environment on Windows or Linux:
 
 ```shell
-python -m pip install -r requirements-sprint3.txt
+python -m pip install -r requirements.txt
 python scripts/download_data.py
 python scripts/create_tables.py
 python scripts/load_bronze.py
 python scripts/bronze_to_silver.py
 python scripts/silver_to_gold.py
 python scripts/gravity_model.py
+python scripts/floating_population.py
 python scripts/render_report.py
+python scripts/render_floating_report.py
 ```
 
 Every step except `create_tables.py` takes an inclusive window, the sample week
-by default; a single date is a one-day window. Steps 3–7 also take
+by default; a single date is a one-day window. Steps 3–9 also take
 `--lake-dir` (default `data/lakehouse/`) to use another catalog. For example,
 for March 2023:
 
@@ -56,7 +59,18 @@ python scripts/load_bronze.py 2023-03-01 2023-03-31
 python scripts/bronze_to_silver.py 2023-03-01 2023-03-31
 python scripts/silver_to_gold.py 2023-03-01 2023-03-31
 python scripts/gravity_model.py 2023-03-01 2023-03-31
+python scripts/floating_population.py 2023-03-01 2023-03-31
 python scripts/render_report.py 2023-03-01 2023-03-31
+python scripts/render_floating_report.py 2023-03-01 2023-03-31
+```
+
+The BQ3 steps only need trips and overnight stays in Silver, not the BQ1 and
+BQ2 Gold tables, so they can run alone on a longer window. The published BQ3
+report covers January–April 2023 (about 8 minutes for the Gold step):
+
+```shell
+python scripts/floating_population.py 2023-01-01 2023-04-30
+python scripts/render_floating_report.py 2023-01-01 2023-04-30
 ```
 
 - Downloads are cached in `data/raw/`; only district daily files are downloaded,
@@ -66,6 +80,9 @@ python scripts/render_report.py 2023-03-01 2023-03-31
   window.
 - The report is written to `data/reports/<start>_<end>/index.html`.
   [Gold metrics and interpretation](sprint3.md)
+- The BQ3 report is written to `data/reports/<start>_<end>/floating_population/`:
+  `index.html` works offline; the Kepler.gl maps in `maps/` load kepler.gl
+  from a CDN and need internet. [BQ3 analysis](floating-population.md)
 - DuckDB uses at most 4 threads and 4 GB and spills to `<lake-dir>/tmp/`, so a
   long Gold window needs free disk space there.
 - `create_tables.py` only creates missing tables. After changing a column list

@@ -9,7 +9,7 @@ Published public holidays by autonomous community or city.
 | Transformation | • Keep only cells that carry a holiday mark.<br>• Build a `DATE` from the day, month and year.<br>• Map the BOE region label to its INE community code.<br>[Holiday transformation](../../scripts/bronze_to_silver.py) |
 | Storage | Unpartitioned Parquet in DuckLake. |
 | Validation | Checks date and region keys, community references, and reconciliation to marked BOE cells. [Silver reference checks](../../scripts/bronze_to_silver.py) |
-| Used by | [`gold_typical_day_patterns`](gold_typical_day_patterns.md) calendar classification and network day labels. |
+| Used by | [`gold_typical_day_patterns`](gold_typical_day_patterns.md) calendar classification and network day labels; night types of the BQ3 tables. |
 
 ## Columns
 

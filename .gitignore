@@ -4,3 +4,5 @@ __pycache__/
 # Raw and lakehouse data are reproducible from the download/ingestion scripts
 data/
 .tmp/
+.claude/
+.gemini/

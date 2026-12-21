@@ -9,7 +9,7 @@ Typed and aggregated trip flows by OD-hour and activity.
 | Transformation | • Build `trip_datetime` from `fecha` + `periodo` (date + hour → `TIMESTAMP`).<br>• Drop the traveller-profile columns (distance, study, residence, income, age, sex).<br>• Sum `viajes` over each remaining origin × destination × activity pair.<br>[Trip transformation](../../scripts/bronze_to_silver.py) |
 | Storage | Parquet partitioned by timestamp year, month and day. |
 | Validation | Checks district references and the `trip_activity` domain for each day and keeps the Bronze total. [Silver checks](../../scripts/bronze_to_silver.py) |
-| Used by | [`gold_typical_day_patterns`](gold_typical_day_patterns.md) and [`gold_infrastructure_gaps`](gold_infrastructure_gaps.md) |
+| Used by | [`gold_typical_day_patterns`](gold_typical_day_patterns.md), [`gold_infrastructure_gaps`](gold_infrastructure_gaps.md) and [`gold_daytime_presence`](gold_daytime_presence.md) |
 
 ## Columns
 

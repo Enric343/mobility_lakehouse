@@ -1,4 +1,4 @@
-"""Step 5 · Build the Gold tables of the typical day (BQ1) and overnight presence, check them and commit.
+"""Step 5 · Build the Gold tables of the typical day (BQ1), check them and commit.
 
     python scripts/silver_to_gold.py [start] [end] [--lake-dir DIR]
 
@@ -21,11 +21,11 @@ import numpy as np
 from sklearn.cluster import KMeans
 from threadpoolctl import threadpool_limits
 
-from common import connect, days, run_checks, window_arguments
+from common import connect, days, gold_rules, run_checks, window_arguments
 
 
 TABLES = ("gold_typical_day_patterns", "gold_time_band_patterns", "gold_day_assignments", "gold_hourly_demand",
-          "gold_origin_demand", "gold_overnight_presence")
+          "gold_origin_demand")
 
 
 def publish(con, table, query):
@@ -38,31 +38,16 @@ def publish(con, table, query):
 
 
 def calendar_rules(con):
-    """Day types, day-of-week patterns, time bands and the zones of each level."""
+    """Day types, day-of-week patterns and the zones of each level (common.gold_rules), and the time bands."""
+    gold_rules(con)
+    # Bands taken from the weekday network profile, with the Spanish lunch peak.
     con.execute("""
-        CREATE OR REPLACE TEMP MACRO calendar_type(day, is_holiday) AS
-            CASE WHEN is_holiday THEN 'holiday' WHEN isodow(day) IN (6, 7) THEN 'weekend' ELSE 'weekday' END;
-        -- A holiday is its own pattern, whatever weekday it falls on.
-        CREATE OR REPLACE TEMP MACRO week_pattern(day, is_holiday) AS
-            CASE WHEN is_holiday THEN 'holiday' ELSE lower(dayname(day)) END;
-        -- Bands taken from the weekday network profile, with the Spanish lunch peak.
         CREATE OR REPLACE TEMP MACRO hour_band(hour) AS
             CASE WHEN hour BETWEEN 7 AND 9 THEN 'morning_peak'
                  WHEN hour BETWEEN 10 AND 12 THEN 'interpeak'
                  WHEN hour BETWEEN 13 AND 15 THEN 'midday_peak'
                  WHEN hour BETWEEN 16 AND 20 THEN 'evening_peak'
-                 ELSE 'night' END;
-    """)
-    # Each Spanish district once per level, with the ID of the zone that contains
-    # it. Foreign zones and 'externo' are left out here, so every Gold result
-    # drops trips with a foreign end (ADR 009).
-    con.execute("""
-        CREATE OR REPLACE TEMP TABLE zone_levels AS
-        SELECT l.zone_level, z.zone_id AS district_id, l.zone_id, z.ccaa_code
-        FROM lake.main.silver_dim_zone z
-        CROSS JOIN LATERAL (VALUES ('distritos', z.zone_id), ('municipios', z.municipality_id),
-                                   ('GAU', z.gau_id)) l(zone_level, zone_id)
-        WHERE NOT z.is_foreign
+                 ELSE 'night' END
     """)
 
 
@@ -302,26 +287,6 @@ def network_results(con):
     """)
 
 
-def overnight_presence(con):
-    """People staying overnight in each Spanish district versus people living there (BQ3 prototype)."""
-    publish(con, "gold_overnight_presence", """
-        WITH spanish AS (SELECT zone_id FROM lake.main.silver_dim_zone WHERE NOT is_foreign),
-        nights AS (
-            SELECT * FROM lake.main.silver_fact_overnight
-            WHERE date BETWEEN getvariable('gold_start') AND getvariable('gold_end')
-        ), present AS (
-            SELECT date, overnight_zone_id AS district_id, sum(people) AS people FROM nights GROUP BY ALL
-        ), residents AS (
-            SELECT date, residence_district_id AS district_id, sum(people) AS people FROM nights GROUP BY ALL
-        )
-        SELECT date, district_id, coalesce(p.people, 0) AS people_present,
-               coalesce(r.people, 0) AS people_by_residence,
-               coalesce(p.people, 0) - coalesce(r.people, 0) AS net_overnight_people
-        FROM present p FULL JOIN residents r USING (date, district_id)
-        WHERE district_id IN (SELECT zone_id FROM spanish)
-    """)
-
-
 def enum_values(table, *columns):
     """(column, value) rows of the window, to compare with the ENUM domains."""
     window = "period_start = getvariable('gold_start') AND period_end = getvariable('gold_end')"
@@ -373,10 +338,6 @@ WITH domestic AS (
 ), labels AS (
     SELECT * FROM lake.main.gold_day_assignments
     WHERE period_start = getvariable('gold_start') AND period_end = getvariable('gold_end')
-), nights AS (
-    SELECT sum(people) AS people FROM lake.main.silver_fact_overnight n
-    JOIN lake.main.silver_dim_zone z ON z.zone_id = n.overnight_zone_id AND NOT z.is_foreign
-    WHERE date BETWEEN getvariable('gold_start') AND getvariable('gold_end')
 ), categories(domain, value) AS (
     {enum_values('gold_typical_day_patterns', 'zone_level', 'pattern_basis')}
     UNION ALL {enum_values('gold_time_band_patterns', 'zone_level', 'pattern_basis', 'time_band')}
@@ -406,11 +367,6 @@ WHERE a.date IS NULL OR a.day_of_week <> lower(dayname(a.date)) OR a.cluster_id 
    OR (SELECT count(*) FROM labels) <> 3 * (SELECT count(*) FROM domestic)
    OR (SELECT count(DISTINCT (zone_level, cluster_id)) FROM labels) <> 6
 UNION ALL
-SELECT 'Overnight presence keeps the people staying in Spanish districts', count(*)
-FROM nights WHERE abs(people - (
-    SELECT sum(people_present) FROM lake.main.gold_overnight_presence
-    WHERE period_start = getvariable('gold_start') AND period_end = getvariable('gold_end'))) > greatest(0.001, people * 1e-10)
-UNION ALL
 SELECT 'Categorical columns stay in their ENUM domains', count(*)
 FROM (SELECT DISTINCT * FROM categories) ANTI JOIN domains USING (domain, value)
 """
@@ -424,12 +380,11 @@ def main():
     con.execute("SET VARIABLE gold_end = ?::DATE", [args.end])
 
     loaded = con.execute("""
-        SELECT count(DISTINCT observation_date) FILTER (WHERE dataset = 'viajes'),
-               count(DISTINCT observation_date) FILTER (WHERE dataset = 'pernoctaciones')
-        FROM lake.main.mobility_loads WHERE layer = 'silver' AND observation_date BETWEEN ? AND ?
-    """, [args.start, args.end]).fetchone()
-    if loaded != (len(dates), len(dates)):
-        raise SystemExit(f"Gold needs every day of the window in Silver; found {loaded} of {len(dates)} days. "
+        SELECT count(DISTINCT observation_date) FROM lake.main.mobility_loads
+        WHERE layer = 'silver' AND dataset = 'viajes' AND observation_date BETWEEN ? AND ?
+    """, [args.start, args.end]).fetchone()[0]
+    if loaded != len(dates):
+        raise SystemExit(f"Gold needs every day of the window in Silver; found trips for {loaded} of {len(dates)} days. "
                          "Run scripts/bronze_to_silver.py first.")
 
     buckets = -(-len(dates) // 3)  # one group of origins per three days of the window
@@ -443,8 +398,6 @@ def main():
         cluster_days(con, dates)
         od_patterns(con, level, buckets)
         network_results(con)
-    print("Overnight presence by district", flush=True)
-    overnight_presence(con)
     run_checks(con, "Gold typical day", CHECKS)
     con.commit()
     print(f"Gold typical day committed for {args.start} to {args.end}")

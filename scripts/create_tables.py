@@ -173,9 +173,36 @@ CREATE TABLE gold_origin_demand (
     origin_zone_id VARCHAR NOT NULL, day_type day_type NOT NULL,
     avg_daily_trips DOUBLE NOT NULL, observed_days BIGINT NOT NULL
 );
-CREATE TABLE gold_overnight_presence (
-    period_start DATE NOT NULL, period_end DATE NOT NULL, date DATE NOT NULL, district_id VARCHAR NOT NULL,
-    people_present DOUBLE NOT NULL, people_by_residence DOUBLE NOT NULL, net_overnight_people DOUBLE NOT NULL
+-- BQ3 floating population (ADR 014). The night of `date` is the night that ends
+-- that morning. residents = residents_home + residents_away and
+-- people_present = residents_home + visitors. The ratios are null without residents.
+CREATE TABLE gold_floating_population (
+    period_start DATE NOT NULL, period_end DATE NOT NULL, zone_level zone_level NOT NULL,
+    zone_id VARCHAR NOT NULL, date DATE NOT NULL, day_type day_type NOT NULL, day_of_week day_of_week NOT NULL,
+    residents DOUBLE NOT NULL, people_present DOUBLE NOT NULL, residents_home DOUBLE NOT NULL,
+    visitors DOUBLE NOT NULL, residents_away DOUBLE NOT NULL, net_floating_people DOUBLE NOT NULL,
+    presence_ratio DOUBLE
+);
+-- Pattern is a day_type value (calendar basis) or a day_of_week value or 'holiday' (day_of_week basis).
+CREATE TABLE gold_floating_patterns (
+    period_start DATE NOT NULL, period_end DATE NOT NULL, zone_level zone_level NOT NULL,
+    zone_id VARCHAR NOT NULL, pattern_basis pattern_basis NOT NULL, pattern VARCHAR NOT NULL, nights BIGINT NOT NULL,
+    avg_residents DOUBLE NOT NULL, avg_people_present DOUBLE NOT NULL, avg_visitors DOUBLE NOT NULL,
+    avg_residents_away DOUBLE NOT NULL, presence_ratio DOUBLE, median_presence_ratio DOUBLE,
+    max_presence_ratio DOUBLE, peak_date DATE
+);
+CREATE TABLE gold_floating_origins (
+    period_start DATE NOT NULL, period_end DATE NOT NULL, zone_level zone_level NOT NULL,
+    zone_id VARCHAR NOT NULL, day_type day_type NOT NULL, residence_province_code VARCHAR NOT NULL,
+    origin_scope origin_scope NOT NULL, avg_visitors DOUBLE NOT NULL, visitor_share DOUBLE NOT NULL
+);
+-- People in the zone at the end of each hour: the night's people_present plus
+-- the domestic arrivals minus departures since 00:00, averaged per day type.
+CREATE TABLE gold_daytime_presence (
+    period_start DATE NOT NULL, period_end DATE NOT NULL, zone_level zone_level NOT NULL,
+    zone_id VARCHAR NOT NULL, day_type day_type NOT NULL, hour_of_day BIGINT NOT NULL, days BIGINT NOT NULL,
+    avg_night_people DOUBLE NOT NULL, avg_arrivals DOUBLE NOT NULL, avg_departures DOUBLE NOT NULL,
+    avg_people_present DOUBLE NOT NULL
 );
 -- Daily means over the window. actual_daily_trips and the ratio are null for a
 -- pair without a published flow (ADR 011, ADR 013).
@@ -225,6 +252,8 @@ ALTER TABLE lake.main.silver_fact_overnight SET PARTITIONED BY (date);
 ALTER TABLE lake.main.gold_typical_day_patterns SET PARTITIONED BY (period_start, period_end, zone_level, pattern_basis);
 ALTER TABLE lake.main.gold_time_band_patterns SET PARTITIONED BY (period_start, period_end, zone_level, pattern_basis);
 ALTER TABLE lake.main.gold_infrastructure_gaps SET PARTITIONED BY (period_start, period_end, zone_level);
+ALTER TABLE lake.main.gold_floating_population SET PARTITIONED BY (period_start, period_end, zone_level);
+ALTER TABLE lake.main.gold_daytime_presence SET PARTITIONED BY (period_start, period_end, zone_level);
 """
 
 

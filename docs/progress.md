@@ -342,8 +342,43 @@ With DuckDB 1.5.6, on a new catalog for the sample week and on the main catalog:
 The Airflow DAG was updated to the seven steps but not run: Airflow is not
 installed in this environment.
 
+## BQ3 floating population · 9 December 2026
+
+- **Questions.** Main: which zones have many more or fewer people sleeping
+  there than residents, and when. Secondary: origins of the visitors, weekday
+  vs weekend, emptying zones, day vs night, size and income. The link with
+  BQ2 is left for later. [BQ3 analysis](floating-population.md)
+- **Gold.** New step `floating_population.py` with four tables at the three
+  levels (`gold_floating_population`, `gold_floating_patterns`,
+  `gold_floating_origins`, `gold_daytime_presence`). It replaces
+  `gold_overnight_presence`, which `silver_to_gold.py` no longer builds.
+  The day-type macros and `zone_levels` moved to `common.gold_rules()`.
+  [ADR 014](decisions/014-floating-population.md)
+- **Report.** New step `render_floating_report.py`: Plotly charts and four
+  Kepler.gl maps (ratio polygons, night-by-night playback, origin arcs, day vs
+  night). The DAG runs nine steps.
+
+### Verification
+
+With DuckDB 1.5.6 on the main catalog (January–April 2023 in Silver):
+
+- `floating_population.py` passed its six checks for the sample week (26 s)
+  and for 1 January–30 April 2023 (8 min 18 s). They cover residents and people
+  sleeping in Spain kept per night and level, the row identities, pattern and
+  origin totals, people kept every hour, and `ENUM` domains.
+- The January–April report was generated and checked in a headless browser,
+  including the Kepler.gl maps.
+- `silver_to_gold.py` was rerun for the sample week after the move to
+  `common.gold_rules()`: its four checks passed.
+
+| January–April 2023 | Districts | Municipalities | GAU |
+|---|---:|---:|---:|
+| Mean share of residents sleeping outside their zone | 6.6% | 6.3% | 5.3% |
+
+The Airflow DAG was updated to nine steps but not run: Airflow is not
+installed in this environment.
+
 ## Next · Sprint 4
 
 - Move the validated DAG tasks to AWS Batch and review the resulting cloud run.
-- Address feedback on the Gold analyses. The overnight question has a Gold
-  prototype (`gold_overnight_presence`) but no analysis yet. [Lakehouse map](lakehouse.md)
+- Address feedback on the Gold analyses, and relate BQ3 to the BQ2 gaps.

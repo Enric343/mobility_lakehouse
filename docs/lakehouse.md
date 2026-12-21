@@ -25,11 +25,11 @@ Partitioning follows the filters used in the pipeline. The Bronze mobility
 tables split by source date. Silver trips split by calendar year, month and
 day. Silver overnight stays split by date. Gold OD matrices (hourly and per time
 band) split by reporting window, level and pattern basis.
-The gravity pair table splits by reporting window and level. [Partition definitions](../scripts/create_tables.py)
+The gravity pair table and the nightly and hourly BQ3 tables split by reporting window and level. [Partition definitions](../scripts/create_tables.py)
 
 The local catalog holds January–April 2023: 22 GB of daily source archives and
 37 GB of Parquet, including reference data and the Gold windows for the sample
-week and March 2023. Only the district files are loaded: the municipal and GAU
+week and March 2023, and the BQ3 window for January–April 2023. Only the district files are loaded: the municipal and GAU
 files are sums of districts. Bronze and Silver load by dataset and day, each
 in its own transaction, so a longer load can resume after a failed file. [ADR 005](decisions/005-district-grain-silver.md)
 Gold processes origins in hash buckets, so its memory does not grow with the
@@ -64,7 +64,12 @@ flowchart LR
     D1 --> G2
     D7 --> G2
     F3 --> G2
-    F2 --> G3["gold_overnight_presence (BQ3 prototype)"]
+    F2 --> G3[gold_floating_population]
+    D3 -.-> G3
+    G3 --> G4[gold_floating_patterns]
+    F2 --> G5[gold_floating_origins]
+    F1 --> G6[gold_daytime_presence]
+    G3 --> G6
 ```
 
 Silver is a star schema at MITMA district level. Facts and metrics point to
@@ -183,10 +188,11 @@ fact to `silver_dim_zone` and group by `municipality_id`, `gau_id`,
 | Silver reference tables | The seven Silver reference tables: five dimensions, holidays and district metrics. | `reference_load` row with layer `silver`. |
 | Bronze daily file | The rows of one daily file. | `mobility_loads` row (`bronze`, dataset, date) with rows and total. |
 | Silver daily facts | The Silver facts of one Bronze day, with the same total. | `mobility_loads` row (`silver`, dataset, date). |
-| Gold typical day | The six BQ1 and BQ3 tables for the window. | None: the step replaces the window's rows each run. |
+| Gold typical day | The five BQ1 tables for the window. | None: the step replaces the window's rows each run. |
 | Gold gravity model | The three BQ2 tables for the window, all levels. | None: the step replaces the window's rows each run. |
+| Gold floating population | The four BQ3 tables for the window, all levels. | None: the step replaces the window's rows each run. |
 
-The report reads Gold read-only and publishes HTML with its figures.
+The two reports read Gold read-only and publish HTML with their figures and maps.
 Reusable code paths are linked from the [transformation guide](bronze-to-silver.md)
 and the [Gold analysis guide](sprint3.md).
 
@@ -208,6 +214,7 @@ The choices that shape the model. Larger ones have an [ADR](decisions/).
 12. **Medians next to means for skewed measures**: typical-day OD rows store the median and quartiles over all days of the pattern, counting days without a flow as zero, and district metrics add the INE median income per consumption unit. [ADR 006](decisions/006-medians-for-skewed-measures.md)
 13. **Typical day by calendar type, day of week and cluster, per hour and per time band**: holidays are their own pattern, and the bands follow the weekday profile, including the Spanish lunch peak. [ADR 010](decisions/010-typical-day-definition.md)
 14. **Log-linear gravity model calibrated on well-connected pairs**: elasticities fitted in logarithms on published pairs, with `k` at the 75th percentile of the residuals; unpublished pairs stay out of the fit. [ADR 011](decisions/011-log-linear-gravity-model.md)
+15. **Floating population against MITMA residents**: BQ3 divides the people sleeping in a zone by its MITMA residents that night, dates a night by the morning after, and estimates daytime presence from the night's people and the domestic trips. MITMA counts residents of Spain only. [ADR 014](decisions/014-floating-population.md)
 
 ## Inspect the lakehouse
 

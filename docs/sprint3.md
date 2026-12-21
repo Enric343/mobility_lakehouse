@@ -9,7 +9,7 @@ self-contained and uses the MITMA zone polygons stored in Silver.
 
 ## BQ1 · Typical mobility day (`silver_to_gold.py`)
 
-1. **Levels.** The temp table `zone_levels` lists each Spanish district once
+1. **Levels.** The temp table `zone_levels` (from `common.gold_rules()`) lists each Spanish district once
    per level with the zone that contains it, so a join groups district trips
    into municipalities or GAU. Foreign zones and `externo` are left out there,
    so Gold covers trips within Spain only ([ADR 009](decisions/009-gold-spain-only.md)).
@@ -45,8 +45,7 @@ The report shows the network curves and tables once (they are the same at the
 three levels), then per level: the share of trips inside the origin zone, the
 largest weekday flows and a map of the weekend change in trips leaving each zone.
 
-The step also builds `gold_overnight_presence` (people staying overnight versus
-residents per district and night), a starting point for BQ3.
+BQ3 (floating population) has its own Gold step and report: [BQ3 analysis](floating-population.md).
 
 ## BQ2 · Gravity model and gaps (`gravity_model.py`)
 

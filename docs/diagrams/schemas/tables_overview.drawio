@@ -85,7 +85,7 @@
                 <mxCell id="g_od" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82B366;fontSize=11;verticalAlign=middle;align=center;" value="&lt;b&gt;gold_origin_demand&lt;/b&gt;&lt;br&gt;&lt;font style='font-size:9px;color:#666'&gt;avg trips per origin&lt;/font&gt;" vertex="1">
                     <mxGeometry height="44" width="190" x="40" y="770" as="geometry" />
                 </mxCell>
-                <mxCell id="g_op" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82B366;fontSize=11;verticalAlign=middle;align=center;" value="&lt;b&gt;gold_overnight_presence&lt;/b&gt;&lt;br&gt;&lt;font style='font-size:9px;color:#666'&gt;BQ3 · prototype&lt;/font&gt;" vertex="1">
+                <mxCell id="g_op" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82B366;fontSize=11;verticalAlign=middle;align=center;" value="&lt;b&gt;gold_floating_*&lt;/b&gt;&lt;br&gt;&lt;font style='font-size:9px;color:#666'&gt;BQ3 · population, patterns, origins + gold_daytime_presence&lt;/font&gt;" vertex="1">
                     <mxGeometry height="48" width="190" x="250" y="570" as="geometry" />
                 </mxCell>
                 <mxCell id="g_ig" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82B366;fontSize=11;verticalAlign=middle;align=center;" value="&lt;b&gt;gold_infrastructure_gaps&lt;/b&gt;&lt;br&gt;&lt;font style='font-size:9px;color:#666'&gt;BQ2 · gravity pairs&lt;/font&gt;" vertex="1">

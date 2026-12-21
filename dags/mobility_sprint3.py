@@ -1,7 +1,8 @@
-"""Airflow DAG: run the seven pipeline steps in order for the sample week, from download to report.
+"""Airflow DAG: run the nine pipeline steps in order for the sample week, from download to reports.
 
 Each task runs one script of scripts/. A task fails if its script fails, for
 example when a quality check does not pass, and the next steps do not run.
+The steps run one after another: the local DuckLake catalog takes one writer at a time.
 """
 
 import subprocess
@@ -53,11 +54,19 @@ def mobility_sprint3():
         run("gravity_model.py")
 
     @task
+    def floating_population():
+        run("floating_population.py")
+
+    @task
     def render_report():
         run("render_report.py")
 
+    @task
+    def render_floating_report():
+        run("render_floating_report.py")
+
     (download_data() >> create_tables() >> load_bronze() >> bronze_to_silver()
-     >> silver_to_gold() >> gravity_model() >> render_report())
+     >> silver_to_gold() >> gravity_model() >> floating_population() >> render_report() >> render_floating_report())
 
 
 dag = mobility_sprint3()

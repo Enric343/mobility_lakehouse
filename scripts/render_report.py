@@ -1,4 +1,4 @@
-"""Step 7 · Read Gold and write the HTML report with its charts and maps.
+"""Step 8 · Read Gold and write the HTML report of BQ1 and BQ2 with its charts and maps.
 
     python scripts/render_report.py [start] [end] [--lake-dir DIR]
 

@@ -11,23 +11,27 @@ each step reads from top to bottom ([ADR 012](decisions/012-python-step-scripts.
 
 ```text
 scripts/
-├─ common.py            paths, source files, ENUM domains, connect(), run_checks()
-├─ download_data.py     1 · raw MITMA, INE and BOE files → data/raw/
-├─ create_tables.py     2 · catalog + every Bronze, Silver and Gold table
-├─ load_bronze.py       3 · raw files → Bronze, checks, commit
-├─ bronze_to_silver.py  4 · Bronze → Silver star schema, checks, commit
-├─ silver_to_gold.py    5 · Silver → Gold typical day (BQ1) and overnight presence, checks, commit
-├─ gravity_model.py     6 · gravity model fit (BQ2) → Gold, checks, commit
-└─ render_report.py     7 · Gold → HTML report with charts and maps
-dags/mobility_sprint3.py  runs the seven scripts in order
+├─ common.py                  paths, source files, ENUM domains, gold_rules(), connect(), run_checks()
+├─ download_data.py           1 · raw MITMA, INE and BOE files → data/raw/
+├─ create_tables.py           2 · catalog + every Bronze, Silver and Gold table
+├─ load_bronze.py             3 · raw files → Bronze, checks, commit
+├─ bronze_to_silver.py        4 · Bronze → Silver star schema, checks, commit
+├─ silver_to_gold.py          5 · Silver → Gold typical day (BQ1), checks, commit
+├─ gravity_model.py           6 · gravity model fit (BQ2) → Gold, checks, commit
+├─ floating_population.py     7 · Silver → Gold floating population (BQ3), checks, commit
+├─ render_report.py           8 · Gold → HTML report of BQ1 and BQ2 with charts and maps
+└─ render_floating_report.py  9 · Gold → interactive BQ3 report (Plotly + Kepler.gl)
+dags/mobility_sprint3.py  runs the nine scripts in order
 ```
 
 `common.py` is the only shared module. It holds what every step needs: the
 data folders, the source file names, the default sample week, the `ENUM`
-domains of the logical model and two functions:
+domains of the logical model and three functions:
 
 - `connect()` opens DuckDB with 4 threads and 4 GB, attaches the DuckLake
   catalog as `lake` and creates the `ENUM` types.
+- `gold_rules()` creates the rules shared by the Gold steps: the day-type
+  macros (ADR 010) and the `zone_levels` table of Spanish districts per level.
 - `run_checks()` runs a query that returns `(check_name, issues)` rows, prints
   `PASS`/`FAIL` and stops the script when a check fails. Stopping before
   `COMMIT` rolls the open transaction back, so nothing is written.
@@ -43,9 +47,11 @@ sample week by default) and `--lake-dir`.
 | `create_tables.py` | — | every table, partitions, load records | one | — |
 | `load_bronze.py` | `data/raw/` | `bronze_*`, `reference_load`, `mobility_loads` | one for the reference files, one per daily file | zoning coverage and keys, INE and BOE contents; daily file date, hours, numbers, duplicate keys, source columns |
 | `bronze_to_silver.py` | `bronze_*` | `silver_*`, `reference_load`, `mobility_loads` | one for the reference tables, one per daily file | keys, references, INE population and DIRCE totals; daily total equal to Bronze, zones and `ENUM` activities |
-| `silver_to_gold.py` | `silver_*` | BQ1 Gold tables, `gold_overnight_presence` | one per window | totals kept at every level and pattern basis, quartile order, day labels, `ENUM` domains |
+| `silver_to_gold.py` | `silver_*` | BQ1 Gold tables | one per window | totals kept at every level and pattern basis, quartile order, day labels, `ENUM` domains |
 | `gravity_model.py` | `silver_*` | `gold_gravity_calibration`, `gold_infrastructure_gaps`, `gold_gravity_zone_ranking` | one per window | fit per level, estimates follow the fit, residual quantile, ranking totals |
-| `render_report.py` | Gold (read-only) | `data/reports/<start>_<end>/index.html` | — | Gold rows exist for the window |
+| `floating_population.py` | `silver_*` | `gold_floating_population`, `gold_floating_patterns`, `gold_floating_origins`, `gold_daytime_presence` | one per window | residents and people present kept per night and level, row identities, pattern and origin totals, people kept every hour, `ENUM` domains |
+| `render_report.py` | BQ1 and BQ2 Gold (read-only) | `data/reports/<start>_<end>/index.html` | — | Gold rows exist for the window |
+| `render_floating_report.py` | BQ3 Gold (read-only) | `data/reports/<start>_<end>/floating_population/` | — | Gold rows exist for the window |
 
 ## How a run flows
 
@@ -66,12 +72,17 @@ bronze_to_silver.py
        │
 silver_to_gold.py  (needs every day of the window in Silver)
   BEGIN · delete the window · per level: network profile → k-means → OD patterns by origin bucket
-  · overnight presence · checks · COMMIT
+  · checks · COMMIT
        │
 gravity_model.py   (needs every day of the window in Silver)
   BEGIN · delete the window · per level: masses → pairs → least squares → estimates → ranking · checks · COMMIT
        │
-render_report.py ──► report (read-only)
+floating_population.py   (needs trips and overnight stays for every day of the window)
+  BEGIN · delete the window · nights per zone → patterns → visitor origins
+  → hourly flows, one day at a time → daytime presence · checks · COMMIT
+       │
+render_report.py ──► BQ1 and BQ2 report (read-only)
+render_floating_report.py ──► BQ3 report and Kepler.gl maps (read-only)
 ```
 
 A failed check stops the script before `COMMIT`. Bronze and Silver commit
@@ -83,7 +94,8 @@ skips work already recorded in `mobility_loads` and `reference_load`.
 - **Levels.** Silver stores districts. The temp table `zone_levels` lists each
   Spanish district once per level with the zone that contains it, so a join
   turns district trips into municipality or GAU trips. Foreign zones are left
-  out there ([ADR 009](decisions/009-gold-spain-only.md)).
+  out there ([ADR 009](decisions/009-gold-spain-only.md)). `common.gold_rules()`
+  builds it for both Gold steps that use it.
 - **Origin buckets.** `silver_to_gold.py` aggregates the OD trips of one group
   of origins at a time (`hash(origin) % buckets`, one bucket per three days of
   the window). A long window never holds the full OD table in memory.
